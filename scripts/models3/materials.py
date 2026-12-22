@@ -42,6 +42,8 @@ SURF = {
     # aluminium cladding on insulated pipe: rolled sheet, dulled by salt; bare stainless pipe gone brown
     "alu": surf(0.38, 2, (0.06, 0.06, 0.07), 0.10, metal=0.6, streak=0.10, part=(0.08, 0.03)),
     "taupe": surf(0.50, 3, (0.10, 0.09, 0.08), 0.10, metal=0.25, streak=0.16, part=(0.08, 0.04)),
+    "taupeG": surf(0.50, 3, (0.10, 0.09, 0.08), 0.10, metal=0.25, streak=0.16, part=(0.08, 0.04)),
+    "taupeB": surf(0.50, 3, (0.10, 0.09, 0.08), 0.10, metal=0.25, streak=0.16, part=(0.08, 0.04)),
     "grey": surf(0.55, 3, (0.07, 0.07, 0.08), 0.08, streak=0.14, part=(0.17, 0.06)),
     # paint
     "steelD": surf(0.55, 3, (0.14, 0.12, 0.10), 0.10, streak=0.12),
@@ -59,10 +61,16 @@ SURF = {
     "rust": surf(0.90, 1.2, (0.30, 0.20, 0.12), 0.05, streak=0.15),
     # concrete and paving
     "conc": surf(0.90, 5, (0.10, 0.11, 0.13), 0.05, streak=0.24, part=(0.13, 0.03)),
+    # the farm's blast wall: concrete, grey steel plates, and a stained band painted by vertex tones
+    "wallC": surf(0.90, 3, (0.07, 0.07, 0.075), 0.05, streak=0.03, part=(0.05, 0.008)),
+    "wallPlate": surf(0.60, 3, (0.04, 0.04, 0.05), 0.08, streak=0.05, part=(0.07, 0.008)),
+    "wallBand": surf(0.88, 1.2, (0.09, 0.09, 0.09), 0.05, streak=0.10, part=(0.30, 0.0)),
     "tan": surf(0.90, 5, (0.10, 0.12, 0.14), 0.05, streak=0.24, part=(0.13, 0.03)),
     "concD": surf(0.92, 5, (0.13, 0.14, 0.15), 0.05, streak=0.20, part=(0.08, 0.03)),
     "concL": surf(0.88, 5, (0.08, 0.09, 0.11), 0.05, streak=0.18, part=(0.10, 0.04)),
     "pad": surf(0.92, 14, (0.24, 0.24, 0.26), 0.05, part=(0, 0)),
+    "slabT": surf(0.90, 4, (0.14, 0.14, 0.14), 0.05, part=(0.72, -0.06)),
+    "slabRust": surf(0.93, 2.5, (0.20, 0.22, 0.24), 0.05, part=(0.30, 0.05)),
     "asphalt": surf(0.90, 12, (0.14, 0.13, 0.12), 0.06, part=(0, 0)),
     # flame trench. The wall sheet of mount.py sets its own tone per vertex: 0.5 is clean plate, 0 is soot
     "trenchW": surf(0.60, 3, (0.10, 0.11, 0.13), 0.10, streak=0.16, part=(0.9, 0.0)),

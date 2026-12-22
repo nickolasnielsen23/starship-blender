@@ -22,6 +22,8 @@ COL = {
     "steel": (0.72, 0.74, 0.76),
     "alu": (0.60, 0.61, 0.63),  # aluminium cladding on insulated pipes
     "taupe": (0.55, 0.49, 0.44),  # weathered bare stainless pipe
+    "taupeG": (0.52, 0.49, 0.455),  # the same, greyer
+    "taupeB": (0.45, 0.395, 0.355),  # the same, browner
     "stainless": (0.72, 0.74, 0.76),
     "steelD": (0.36, 0.37, 0.39),
     "white": (0.88, 0.88, 0.87),
