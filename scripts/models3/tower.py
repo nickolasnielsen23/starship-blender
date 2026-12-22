@@ -309,16 +309,23 @@ def hoist(K, dz):
             K.tube(r, V(r[0], r[1], 136.6), 0.028, 8)
 
 
-def carriage(K, dz):
-    """Catch-arm carriage and arms. The arms point east as in stills of 16 Dec 2026; dz lifts everything from
-    where it was measured to where its shadow falls in video f700. Both arms turn on one post at the tower's
-    south-east corner. Their joints are triangulated in aerial photos of 7 and 13 December 2026 (0.1 m; the
-    lower chords 0.3 m); tube sizes are read off, the ties between the chords are partly guessed."""
+HINGE = (8.3, -1.5)  # plan of the post both catch arms turn on, in the tower's frame
+ARMS = {-1: -93.0, 1: 4.0}  # heading of the south and the north catch arm, degrees from the tower's x'
+
+
+def carriage(K, dz, arms=ARMS):
+    """Catch-arm carriage and arms. dz lifts everything from where it was measured to where its shadow falls
+    in video f700. Both arms turn on one post at the tower's south-east corner. Headings: the north arm stands
+    3 to 5 deg north of the tower's x' in three aerial photos; the south arm lies beside it when the carriage
+    is down (7 December 2026) and was swung out to -93 deg on 13 December. The shadow on the flats in video
+    f300, f320 and f330 shows that second position: the ground a closed south arm would shade is sunlit, the
+    north arm's is dark. Between -75 and -110 deg the shadow cannot tell. Joints: triangulated in aerial
+    photos of 7 and 13 December 2026 (0.1 m; the lower chords 0.3 m); tube sizes are read off, the ties
+    between the chords are partly guessed."""
     up = V(0, 0, 1)
     carriage_rings(K, dz)
     hoist(K, dz)
-    mid = -1.5  # y' of the line between the arms, through the hinge post
-    post = V(8.3, mid, dz)
+    post = V(*HINGE, dz)
     K.mat("black").tube(post + up * 13.3, post + up * 31.2, 0.45, 24)
     for z in (13.6, 15.4, 28.6, 30.6):
         K.tube(post + up * (z - 0.25), post + up * (z + 0.25), 0.62, 24)
@@ -337,159 +344,347 @@ def carriage(K, dz):
             p, q = (a, b) if j % 2 else (b, a)
             K.beam(p + up * z, q + up * (z + 15.5 / 9), 0.09)
             K.beam(a + up * z, b + up * z, 0.09)
-    star = {}
-    for s in (-1, 1):
+    for s, heading in arms.items():
+        K.frame(tower_to_world(V(*HINGE, 0)), YAW + heading)
+        catch_arm(K, s, dz)
+        K.frame(ORIGIN, YAW)
+        swing_cylinder(K, s, dz, heading)
 
-        def P(x, off, z):
-            return V(x, mid + s * off, z + dz)
 
-        def T(a, b, r, n=16):
-            K.tube(P(*a), P(*b), r, n)
+def catch_arm(K, s, dz):
+    """One catch arm in its own frame: origin at the hinge post, x along the arm. s = -1 the south arm, 1 the
+    north one, its mirror image. x is counted as in the tower's frame while the arm points along x'."""
 
+    def P(x, off, z):
+        return V(x - HINGE[0], s * off, z + dz)
+
+    def T(a, b, r, n=16):
+        K.tube(P(*a), P(*b), r, n)
+
+    K.mat("black")
+    foot, head = (8.3, 0.0, 13.7), (8.3, 0.0, 30.4)
+    hub, west = (12.1, 1.7, 30.6), (10.3, 4.6, 30.7)
+    bend, east, tip = (14.3, 8.2, 30.6), (27.0, 8.3, 30.6), (30.4, 5.0, 30.4)
+    inner = (16.4, 4.9, 30.3)
+    b1, b2, b3, b4 = (14.7, 5.5, 22.5), (17.2, 5.45, 24.0), (21.9, 5.4, 23.9), (27.1, 5.3, 23.6)
+    # root: from the post to the hub and to the outer chord
+    for a, b, r in (
+        (head, hub, 0.38),
+        (head, west, 0.36),
+        (foot, hub, 0.42),
+        (foot, west, 0.42),
+        (hub, inner, 0.38),
+        (hub, (12.9, 6.9, 30.6), 0.34),
+        (hub, b1, 0.36),
+    ):
+        T(a, b, r, 18)
+    # chords
+    K.pipe([P(*q) for q in (west, bend, east, tip)], 0.36, 18, 1.5)
+    T(inner, tip, 0.34, 18)
+    K.pipe([P(*q) for q in (foot, b1, b2, b3, b4)], 0.38, 18, 1.5)
+    # web: posts up to both chords, diagonals falling outwards
+    for a, b, r in (
+        (b1, (12.4, 6.5, 30.6), 0.3),
+        (b1, (14.6, 8.2, 30.6), 0.27),
+        (b1, (15.2, 4.0, 30.4), 0.27),
+        (b2, (17.2, 8.2, 30.6), 0.27),
+        (b2, (17.2, 4.9, 30.3), 0.3),
+        (b2, (14.9, 8.2, 30.6), 0.25),
+        (b2, (14.9, 3.8, 30.4), 0.28),
+        (b3, (21.7, 8.2, 30.6), 0.25),
+        (b3, (21.9, 4.9, 30.3), 0.3),
+        (b3, (17.9, 4.9, 30.3), 0.28),
+        (b3, (18.0, 8.2, 30.6), 0.25),
+        (b4, (26.9, 8.3, 30.6), 0.25),
+        (b4, (27.0, 4.9, 30.3), 0.3),
+        (b4, (22.6, 4.9, 30.3), 0.28),
+        (b4, (22.6, 8.2, 30.6), 0.25),
+        (b4, tip, 0.27),
+        ((17.4, 4.9, 30.3), (20.8, 8.2, 30.6), 0.22),
+        ((22.3, 4.9, 30.3), (25.8, 8.2, 30.6), 0.22),
+    ):
+        T(a, b, r)
+    for x in np.arange(12.4, 27, 2.05):
+        K.beam(P(x, 4.9 if x > 14 else 4.4, 30.95), P(x, 8.0 if x > 14 else 6.2, 30.95), 0.16, 0.2)
+    catch_rail(K, P)
+    arm_walkway(K, P)
+    arm_trays(K, P, s)
+    # post hanging under the end of the arm, held back by a strut under the lower chord
+    K.mat("black").beam(P(26.85, 5.3, 23.9), P(26.85, 5.3, 18.6), 0.4)
+    K.beam(P(26.8, 5.3, 20.7), P(26.8, 5.3, 19.7), 0.5, 0.52)
+    K.tube(P(27.0, 5.3, 18.75), P(27.5, 5.3, 18.75), 0.09, 14)
+    K.tube(P(27.42, 5.3, 18.75), P(27.5, 5.3, 18.75), 0.14, 14)
+    a, b = P(20.1, 5.4, 23.25), P(26.55, 5.3, 19.95)
+    d = unit(b - a)
+    for q in (a, b):
+        K.beam(q - d * 0.22, q + d * 0.22, 0.3, 0.3)
+        K.mat("steelD").tube(q - V(0, 0.2, 0), q + V(0, 0.2, 0), 0.07, 12)
         K.mat("black")
-        foot, head = (8.3, 0.0, 13.7), (8.3, 0.0, 30.4)
-        hub, west = (12.1, 1.7, 30.6), (10.3, 4.6, 30.7)
-        bend, east, tip = (14.3, 8.2, 30.6), (27.0, 8.3, 30.6), (30.4, 5.0, 30.4)
-        inner = (16.4, 4.9, 30.3)
-        b1, b2, b3, b4 = (14.7, 5.5, 22.5), (17.2, 5.45, 24.0), (21.9, 5.4, 23.9), (27.1, 5.3, 23.6)
-        star[s] = P(*hub)
-        # root: from the post to the hub and to the outer chord
-        for a, b, r in (
-            (head, hub, 0.38),
-            (head, west, 0.36),
-            (foot, hub, 0.42),
-            (foot, west, 0.42),
-            (hub, inner, 0.38),
-            (hub, (12.9, 6.9, 30.6), 0.34),
-            (hub, b1, 0.36),
-        ):
-            T(a, b, r, 18)
-        # chords
-        K.pipe([P(*q) for q in (west, bend, east, tip)], 0.36, 18, 1.5)
-        T(inner, tip, 0.34, 18)
-        K.pipe([P(*q) for q in (foot, b1, b2, b3, b4)], 0.38, 18, 1.5)
-        # web: posts up to both chords, diagonals falling outwards
-        for a, b, r in (
-            (b1, (12.4, 6.5, 30.6), 0.3),
-            (b1, (14.6, 8.2, 30.6), 0.27),
-            (b1, (15.2, 4.0, 30.4), 0.27),
-            (b2, (17.2, 8.2, 30.6), 0.27),
-            (b2, (17.2, 4.9, 30.3), 0.3),
-            (b2, (14.9, 8.2, 30.6), 0.25),
-            (b2, (14.9, 3.8, 30.4), 0.28),
-            (b3, (21.7, 8.2, 30.6), 0.25),
-            (b3, (21.9, 4.9, 30.3), 0.3),
-            (b3, (17.9, 4.9, 30.3), 0.28),
-            (b3, (18.0, 8.2, 30.6), 0.25),
-            (b4, (26.9, 8.3, 30.6), 0.25),
-            (b4, (27.0, 4.9, 30.3), 0.3),
-            (b4, (22.6, 4.9, 30.3), 0.28),
-            (b4, (22.6, 8.2, 30.6), 0.25),
-            (b4, tip, 0.27),
-            ((17.4, 4.9, 30.3), (20.8, 8.2, 30.6), 0.22),
-            ((22.3, 4.9, 30.3), (25.8, 8.2, 30.6), 0.22),
-        ):
-            T(a, b, r)
-        for x in np.arange(12.4, 27, 2.05):
-            K.beam(P(x, 5.4 if x > 14 else 3.2, 30.85), P(x, 8.4 if x > 14 else 6.6, 30.85), 0.2, 0.26)
-        # catch rail along the inner edge, 9.1 m clear between the two, on stiffened seats; its end piece
-        # carries a cylinder with a pale end
-        K.beam(P(17.0, 4.95, 30.95), P(27.8, 4.95, 30.95), 0.75, 1.0)
-        K.beam(P(28.05, 4.95, 30.85), P(30.5, 4.95, 30.85), 0.8, 0.85)
-        K.tube(P(27.8, 4.95, 30.9), P(28.05, 4.95, 30.9), 0.3, 16)
-        for x in np.arange(17.6, 27.8, 1.2):
-            K.beam(P(x, 4.54, 30.5), P(x, 4.54, 31.4), 0.05, 0.1)
-        for x in (17.3, 21.9, 27.0):
-            for o in (-0.25, 0.25):
-                K.beam(P(x + o, 4.95, 29.6), P(x + o, 4.95, 30.5), 0.08, 0.7)
-        K.lathe(
-            P(27.9, 5.35, 31.55),
-            P(30.5, 5.35, 31.55),
-            [(0, 0.26), (0.06, 0.26), (0.07, 0.22), (0.9, 0.22), (0.91, 0.28), (1, 0.28)],
-            18,
-        )
-        K.mat("white").tube(P(30.5, 5.35, 31.55), P(30.85, 5.35, 31.55), 0.15, 16)
-        K.mat("steelD").beam(P(17.0, 4.95, 31.49), P(27.8, 4.95, 31.49), 0.6, 0.08)
-        # grating walkway beside the rail, timber boards, cross boards at the end
-        K.mat("steelD").beam(P(12.6, 5.65, 31.2), P(26, 5.65, 31.2), 0.6, 0.08)
-        K.mat("tan")
-        for x in np.arange(12.4, 24.4, 0.3):
-            if abs(x - 21.3) > 0.3:
-                K.beam(P(x - 0.13, 6.3, 31.24), P(x + 0.13, 6.3, 31.24), 0.62, 0.07)
-        for o in np.arange(5.6, 8.1, 0.3):
-            K.beam(P(24.9, o, 31.24), P(25.8, o, 31.24), 0.26, 0.07)
-        # outer walkway on ribs, close-set railing posts
-        edge = [P(10.4, 4.7, 31.15), P(14.3, 8.25, 31.15), P(26.9, 8.4, 31.15)]
-        K.mat("steelD")
-        for a, b in zip(edge, edge[1:]):
-            K.beam(a, b, 0.8, 0.06)
-        K.mat("black")
-        for a, b in zip(edge, edge[1:]):
-            d = unit(b - a)
-            n = V(-d[1], d[0], 0) * s
-            for t in np.arange(0.4, np.linalg.norm(b - a), 0.95):
-                q = a + d * t - up * 0.08
-                K.beam(q - n * 0.45, q + n * 0.62, 0.08, 0.12)
-        railing(K, [V(x, y + s * 0.42, z) for x, y, z in edge], 1.1, 0.95)
-        # cable trays from the hinge along the outer walkway
-        for i in range(4):
-            K.mat("steel" if i % 2 else "dark")
+    for o in (-0.19, 0.19):  # lugs that carry it under the lower chord
+        K.beam(P(20.1, 5.4 + o, 23.1), P(20.1, 5.4 + o, 23.75), 0.05, 0.34, up=P(1, 0, 0) - P(0, 0, 0))
+    K.tube(a + d * 0.2, a + d * 3.2, 0.13, 18)
+    K.tube(a + d * 3.2, b - d * 0.2, 0.09, 16)
+    if s > 0:  # pale collars, seen on the north arm only
+        K.mat("white")
+        for t in (1.2, 1.6, 2.0):
+            K.tube(a + d * t, a + d * (t + 0.22), 0.17, 18)
+    # half of the tie between the two hubs, with its flange; the halves meet when both arms are closed
+    K.mat("black").tube(P(*hub), P(12.1, 0.01, 30.6), 0.32, 18)
+    K.tube(P(12.1, 0.1, 30.6), P(12.1, 0.01, 30.6), 0.4, 18)
+
+
+def catch_rail(K, P):
+    """Rail the vehicle is caught on, along the inner edge of an arm, and its end piece with a cylinder."""
+    K.mat("black")
+    K.beam(P(17.0, 4.7, 30.87), P(27.55, 4.7, 30.87), 0.48, 0.96)
+    K.beam(P(27.85, 4.75, 30.8), P(30.9, 4.75, 30.8), 0.55, 0.85)
+    K.tube(P(27.5, 4.7, 30.85), P(27.9, 4.7, 30.85), 0.2, 16)
+    for x in np.arange(17.6, 27.5, 1.2):
+        K.beam(P(x, 4.44, 30.42), P(x, 4.44, 31.3), 0.05, 0.08)
+    for x in (17.3, 21.9, 26.9):
+        for o in (-0.25, 0.25):
+            K.beam(P(x + o, 4.7, 29.6), P(x + o, 4.7, 30.4), 0.08, 0.5)
+            bolt_heads(
+                K,
+                [P(x + o + 0.04, 4.7 + e, z) for e in (-0.15, 0.15) for z in (29.8, 30.1)],
+                P(1, 0, 0) - P(0, 0, 0),
+            )
+    K.mat("steelD").beam(P(17.0, 4.7, 31.36), P(27.55, 4.7, 31.36), 0.44, 0.03)
+    # cylinder above the end piece, ribbed cover beside it, end block with a pale piece and two fittings
+    K.mat("black")
+    prof = [(0, 0.34), (0.05, 0.34), (0.05, 0.27), (0.92, 0.27), (0.92, 0.35), (1, 0.35)]
+    K.lathe(P(27.85, 5.25, 31.7), P(30.15, 5.25, 31.7), prof, 20)
+    K.beam(P(27.9, 5.85, 31.2), P(29.95, 5.85, 31.2), 0.56, 0.7)
+    K.beam(P(30.2, 5.55, 31.2), P(30.85, 5.55, 31.2), 0.8, 1.2)
+    for x in (27.95, 29.8):
+        K.beam(P(x, 5.25, 31.35), P(x, 5.25, 31.2), 0.12, 0.5)
+    K.mat("steelD")
+    for x in np.arange(28.0, 29.9, 0.09):
+        K.beam(P(x, 5.6, 31.56), P(x, 6.1, 31.56), 0.035, 0.03)
+    K.mat("steel")
+    for x in (28.0, 29.85):
+        K.beam(P(x, 5.56, 31.6), P(x, 6.14, 31.6), 0.05, 0.03)
+    for x in (30.4, 30.65):
+        K.tube(P(x, 5.9, 30.6), P(x, 5.9, 30.25), 0.07, 14)
+    K.mat("white").tube(P(30.12, 5.72, 31.66), P(30.6, 5.72, 31.66), 0.16, 18)
+
+
+def deck_plate(K, corners, z, P):
+    """Ribbed deck plate on two bearers; corners = (x, off) counter-clockwise or clockwise."""
+    a, b, c, d = (P(*q, z) for q in corners)
+    K.mat("steelD").beam((a + d) / 2, (b + c) / 2, np.linalg.norm(a - d), 0.05)
+    n = max(4, round(np.linalg.norm(a - d) / 0.11))
+    for i in range(n):
+        t = (i + 0.5) / n
+        K.beam(a + (d - a) * t + V(0, 0, 0.035), b + (c - b) * t + V(0, 0, 0.035), 0.03, 0.03)
+    K.mat("black")
+    for t in (0.2, 0.8):
+        K.beam(a + (b - a) * t - V(0, 0, 0.08), d + (c - d) * t - V(0, 0, 0.08), 0.08, 0.12)
+
+
+def arm_walkway(K, P):
+    """Way along an arm: two ribbed plates from the pulley platform, grating beside the rail, a plank floor
+    with one gap, cross planks at the end, and the odd deck plates between the chords."""
+    up = V(0, 0, 1)
+    deck_plate(K, [(8.95, 2.1), (10.3, 4.45), (10.85, 4.1), (9.5, 1.75)], 31.25, P)
+    deck_plate(K, [(10.6, 4.25), (12.3, 5.85), (12.75, 5.35), (11.05, 3.75)], 31.2, P)
+    K.mat("black")
+    for q in ((10.9, 3.8), (12.6, 5.25), (12.15, 5.8)):  # posts with a wire at the bends of the way
+        K.beam(P(*q, 31.1), P(*q, 32.3), 0.07)
+    K.mat("steel").tube(P(10.9, 3.8, 32.25), P(12.6, 5.25, 32.25), 0.012, 12)
+    K.mat("steelD").beam(P(12.3, 5.9, 31.15), P(25.2, 5.9, 31.15), 0.78, 0.05)
+    for o in np.arange(5.56, 6.3, 0.09):
+        K.beam(P(12.3, o, 31.19), P(25.2, o, 31.19), 0.02, 0.035)
+    for o, m in ((5.5, "steelD"), (6.93, "steel")):
+        K.mat(m).beam(P(12.4, o, 31.14), P(25.2, o, 31.14), 0.05, 0.14)
+    K.mat("tan")
+    for i, x in enumerate(np.arange(12.72, 24.5, 0.15)):
+        if abs(x - 22.2) > 0.3:
+            h = 0.012 * ((i * 7) % 5) / 5  # planks never lie quite level
+            K.beam(P(x, 6.31, 31.2 + h), P(x, 6.9, 31.2 + h), 0.135, 0.05)
+    for i, o in enumerate(np.arange(6.4, 8.25, 0.15)):
+        h = 0.012 * ((i * 3) % 5) / 5
+        K.beam(P(25.25, o, 31.22 + h), P(25.85, o, 31.22 + h), 0.135, 0.05)
+    deck_plate(K, [(24.62, 7.1), (24.62, 8.1), (25.2, 8.1), (25.2, 7.1)], 31.12, P)
+    deck_plate(K, [(15.95, 7.0), (16.2, 7.95), (16.95, 7.7), (16.65, 6.75)], 31.1, P)
+    deck_plate(K, [(21.8, 6.98), (21.75, 7.9), (22.3, 7.9), (22.4, 6.98)], 31.1, P)
+    # four pipes under the planks, out again at the end and along the cover at the tip
+    K.mat("steel")
+    for i in range(4):
+        o = 6.4 + 0.13 * i
+        z = 31.04 - 0.01 * i
+        end = [P(26.3, o, z), P(26.7, 6.2 + 0.07 * i, 31.25), P(30.1, 6.2 + 0.07 * i, 31.3)]
+        K.pipe([P(12.4, o, z), *end], 0.028, 12, 4)
+    K.mat("black").beam(P(26.4, 5.9, 31.12), P(26.4, 7.0, 31.12), 0.35, 0.1)
+    # small railed platform hung close under the outer chord
+    K.mat("steel").beam(P(21.85, 8.55, 29.85), P(24.1, 8.55, 29.85), 0.6, 0.05)
+    for o in (8.27, 8.83):
+        K.beam(P(21.8, o, 29.83), P(24.15, o, 29.83), 0.06, 0.12)
+    for x in (21.85, 23.0, 24.1):
+        K.beam(P(x, 8.83, 29.8), P(x, 8.83, 30.5), 0.06)
+        K.beam(P(x, 8.3, 29.8), P(x, 8.3, 30.3), 0.06)
+    K.beam(P(21.85, 8.83, 30.47), P(24.1, 8.83, 30.47), 0.05)
+    # red hose end where the pipes reach the planks
+    K.mat("red").pipe([P(12.25, 6.1, 31.35), P(12.5, 6.2, 31.42), P(12.85, 6.25, 31.3)], 0.06, 12)
+    K.mat("steel").tube(P(12.85, 6.25, 31.3), P(12.98, 6.27, 31.27) - up * 0.01, 0.075, 12)
+
+
+BARS = (14.6, 15.3, 16.1, 16.9, 17.5, 18.2, 19.0, 19.7, 20.6, 21.4, 21.9, 22.5, 23.1, 23.7, 24.2, 24.7)
+
+
+def arm_trays(K, P, s):
+    """Cable tray along an arm's outer chord, two trays hanging from it to the lower chord, the hoses to the
+    hanging post, and two camera posts. The bars across the tray are placed one by one; the number of cables
+    and the fittings on the posts are read off only roughly."""
+    up = V(0, 0, 1)
+
+    def tray(line, across, n, w, bars, reach, normal, side=None, cable="dark"):
+        """n cables side by side along line, over a black web, held by angle bars across them."""
+        for p, q, a, b in zip(line, line[1:], across, across[1:]):
+            m = unit(a + b)
+            K.mat("black").beam(p - normal * 0.05, q - normal * 0.05, w, 0.03, up=normal)
+            for e in (-1, 1):
+                K.beam(p + m * e * w / 2, q + m * e * w / 2, 0.04, 0.1, up=normal)
+        K.mat(cable)
+        for o in np.linspace(-w / 2 + 0.06, w / 2 - 0.06, n):
+            K.pipe([p + a * o for p, a in zip(line, across)], 0.032, 12, 6)
+        K.mat("steel")
+        for p, a in bars:
+            c = p + normal * 0.055
+            K.beam(c - a * reach[0], c + a * reach[1], 0.06, 0.02, up=normal)
+            K.beam(c - a * reach[0] - normal * 0.03, c + a * reach[1] - normal * 0.03, 0.012, 0.06, up=normal)
+        if side:
+            o = side * (w / 2 + 0.04)
+            K.beam(line[0] + across[0] * o, line[-1] + across[-1] * o, 0.05, 0.12, up=normal)
+
+    out = unit(P(0, 1, 0) - P(0, 0, 0))
+    top = [P(10.3, 5.0, 31.08), P(14.3, 8.4, 31.08), P(26.6, 8.45, 31.08)]
+    leg = unit(np.cross(up, top[1] - top[0]))
+    leg = leg if leg @ out > 0 else -leg
+    miter = unit(leg + out) / (unit(leg + out) @ out)
+    bars = [(P(x, 8.45, 31.08), out) for x in BARS]
+    bars += [(top[0] + (top[1] - top[0]) * t, leg) for t in np.arange(0.12, 0.96, 0.125)]
+    tray(top, [leg, miter, out], 7, 0.5, bars, (0.36, 0.34), up, cable="steelD")
+    along = unit(P(1, 0, 0) - P(0, 0, 0))
+    for x0, x1, side in ((21.4, 21.65, 1), (26.1, 26.45, 1)):
+        a, b = P(x0, 8.75, 30.95), P(x1, 5.85, 23.75)
+        normal = unit(np.cross(along, b - a))
+        normal = normal if normal @ out > 0 else -normal
+        rungs = [(a + (b - a) * (i + 0.5) / 10, along) for i in range(10)]
+        tray([a, b], [along, along], 6, 0.46, rungs, (0.42, 0.28), normal, side)
+        K.mat("dark")  # bend from the chord's tray into the hanging one
+        for o in np.linspace(-0.17, 0.17, 6):
             K.pipe(
-                [
-                    P(8.9, 1.2 + 0.1 * i, 31.35),
-                    P(10.5, 4.3 + 0.1 * i, 31.3),
-                    P(12.3, 6.0 + 0.09 * i, 31.3),
-                    P(24.5, 6.75 + 0.09 * i, 31.3),
-                ],
-                0.03,
+                [P(x0 + o - 0.5, 8.3, 31.09), P(x0 + o, 8.6, 31.1), a + along * o + (b - a) * 0.03],
+                0.032,
                 12,
                 5,
             )
-        # studded post hanging under the end of the arm, held back by a hydraulic strut
-        K.mat("black").beam(P(27.0, 5.3, 24.0), P(27.0, 5.3, 19.0), 0.3, 0.34)
-        K.mat("tan")
-        for z in np.arange(19.3, 23.6, 0.36):
-            K.beam(P(26.96, 5.02, z), P(26.96, 5.58, z), 0.07, 0.09)
-        a, b = P(21.4, 5.4, 23.3), P(26.9, 5.3, 19.8)
-        c = a + (b - a) * 0.3
-        K.mat("black").tube(a, c, 0.13, 16)
-        K.mat("white").tube(c, c + unit(b - a) * 0.3, 0.16, 16)
-        K.mat("steel").tube(c + unit(b - a) * 0.3, b, 0.07, 14)
-        # swing cylinder below the walkways: white bolted cover at its root, flanged barrel, bright rod
-        a = V(6.6, -2.9, 29.1 + dz) if s < 0 else V(9.0, 0.45, 29.1 + dz)
-        b = P(12.6, 5.6, 29.3)
-        d = unit(b - a)
-        n = unit(np.cross(d, up))
-        K.mat("black").tube(a, a + d * 3.4, 0.34, 18)
-        K.mat("steelD").tube(a + d * 3.4, b, 0.19, 16)
-        for t in (1.0, 3.3):
-            K.mat("black").tube(a + d * t, a + d * (t + 0.16), 0.5, 20)
-            K.mat("steelD").bolts(a + d * (t + 0.08), d, 0.43, 14, 0.08, 0.06)
-        an = np.radians(np.arange(-30, 211, 30))
-        ring = [n * 0.72 * np.cos(t) + up * 0.72 * np.sin(t) for t in an]
-        m = len(ring)
-        lid = [a - d * 0.55 + q for q in ring] + [a + d * 0.75 + q for q in ring]
-        K.mat("white").add(
-            lid,
-            [(i, i + 1, i + 1 + m, i + m) for i in range(m - 1)]
-            + [tuple(range(m)), tuple(range(2 * m - 1, m - 1, -1))],
+    # hoses from the second tray across to the hanging post, clamped to its outer face
+    for i in range(5):
+        x = 26.3 + 0.06 * i
+        e = 26.7 + 0.075 * i
+        K.mat("steel" if i == 3 else "dark")
+        K.pipe(
+            [P(x, 5.95, 23.9), P(x + 0.05, 6.1, 23.2), P(e, 5.54, 22.7), P(e, 5.54, 19.2)],
+            0.03,
+            12,
+            7,
         )
-        for q in ring[1:-1]:
-            bolt_heads(K, [a + q - d * 0.42, a + q + d * 0.62], q, 0.07)
-    # tie between the two hubs, flanged in the middle
-    c = (star[-1] + star[1]) / 2
-    K.mat("black").tube(star[-1], star[1], 0.32, 18)
-    K.tube(c - V(0, 0.09, 0), c + V(0, 0.09, 0), 0.4, 18)
+    K.mat("steel")
+    for z in np.arange(19.1, 22.7, 0.45):
+        K.beam(P(26.62, 5.58, z), P(27.1, 5.58, z), 0.05, 0.05)
+    # frame on the chord's end
+    K.beam(P(25.6, 8.95, 31.25), P(27.0, 8.95, 31.25), 0.06)
+    for x in (25.65, 26.3, 26.95):
+        K.beam(P(x, 8.4, 30.95), P(x, 8.95, 31.25), 0.05)
+    # pipes from the clamp by the pulley platform to the planks
+    K.mat("steelD").beam(P(9.95, 4.75, 31.35), P(10.45, 5.15, 31.35), 0.55, 0.3)
+    K.mat("steel")
+    for i in range(5):
+        e = V(0.055, -0.062) * (i - 2)
+        K.tube(P(9.95 + e[0], 4.75 + e[1], 31.5), P(9.95 + e[0], 4.75 + e[1], 31.62), 0.05, 12)
+        K.pipe(
+            [
+                P(8.9 + e[0], 2.6 + e[1], 31.2),
+                P(9.7 + e[0], 4.45 + e[1], 31.36),
+                P(10.5 + e[0], 5.1 + e[1], 31.36),
+                P(12.0 + e[0], 6.5 + e[1], 31.3),
+                P(12.7, 6.4 + 0.1 * i, 31.05),
+            ],
+            0.03,
+            12,
+            6,
+        )
+    if s < 0:  # pale capped tube on the web post, seen on the south arm only
+        a, b = P(22.05, 7.9, 29.3), P(22.1, 6.95, 26.8)
+        K.mat("white").lathe(a, b, [(0, 0.05), (0.02, 0.13), (0.97, 0.13), (1, 0.06)], 16)
+    # camera posts: square post clamped to the chord, cameras and a small box on top
+    for x in (16.5, 25.05):
+        K.mat("steel").beam(P(x, 8.72, 30.2), P(x, 8.72, 32.2), 0.09)
+        for z in (30.35, 30.85):
+            K.beam(P(x - 0.14, 8.66, z), P(x + 0.14, 8.66, z), 0.12, 0.05)
+        K.beam(P(x - 0.2, 8.72, 32.1), P(x + 0.2, 8.72, 32.1), 0.05)
+        for o, h, d in (
+            (-0.2, 32.2, V(-0.5, -1, -0.45)),
+            (0.2, 32.2, V(0.6, -1, -0.45)),
+            (0.0, 32.42, V(0.1, -1, -0.6)),
+        ):
+            d = unit(P(*d) - P(0, 0, 0))
+            c = P(x + o, 8.7, h)
+            K.mat("white").lathe(c - d * 0.16, c + d * 0.16, [(0, 0.05), (0.08, 0.07), (1, 0.07)], 14)
+            K.beam(c - d * 0.1 + up * 0.08, c + d * 0.24 + up * 0.08, 0.15, 0.015)
+            K.mat("dark").tube(c + d * 0.155, c + d * 0.17, 0.055, 14)
+            K.mat("steel").tube(c - up * 0.11, c - up * 0.06, 0.03, 12)
+        K.beam(P(x, 8.72, 32.1), P(x, 8.72, 32.36), 0.05)
+        K.mat("steelD").beam(P(x, 8.82, 31.5), P(x, 8.82, 31.8), 0.2, 0.12)
 
 
-ARM_W, ARM_L, ARM_D = -0.7, 17.25, 3.9  # u of the west and east ends, depth
-ARM_O, ARM_YAW = (-8.4, -5.79), -11.4  # front west corner and yaw in the tower frame
+def swing_cylinder(K, s, dz, heading):
+    """Hydraulic cylinder that turns a catch arm, below the walkways: white bolted cover at its root on the
+    carriage, flanged barrel, bright rod pinned to the arm"""
+    up = V(0, 0, 1)
+    a = V(6.6, -2.9, 29.1 + dz) if s < 0 else V(9.0, 0.45, 29.1 + dz)
+    c, t = np.cos(np.radians(heading)), np.sin(np.radians(heading))
+    u, v = 12.6 - HINGE[0], s * 5.6
+    b = V(HINGE[0] + c * u - t * v, HINGE[1] + t * u + c * v, 29.3 + dz)
+    d = unit(b - a)
+    n = unit(np.cross(d, up))
+    K.mat("black").tube(a, a + d * 3.4, 0.34, 18)
+    K.mat("steelD").tube(a + d * 3.4, b, 0.19, 16)
+    for t in (1.0, 3.3):
+        K.mat("black").tube(a + d * t, a + d * (t + 0.16), 0.5, 20)
+        K.mat("steelD").bolts(a + d * (t + 0.08), d, 0.43, 14, 0.08, 0.06)
+    an = np.radians(np.arange(-30, 211, 30))
+    ring = [n * 0.72 * np.cos(t) + up * 0.72 * np.sin(t) for t in an]
+    m = len(ring)
+    lid = [a - d * 0.55 + q for q in ring] + [a + d * 0.75 + q for q in ring]
+    K.mat("white").add(
+        lid,
+        [(i, i + 1, i + 1 + m, i + m) for i in range(m - 1)]
+        + [tuple(range(m)), tuple(range(2 * m - 1, m - 1, -1))],
+    )
+    for q in ring[1:-1]:
+        bolt_heads(K, [a + q - d * 0.42, a + q + d * 0.62], q, 0.07)
+
+
+# u of the front and rear posts and of the chords' ends, depth between the two faces
+ARM_POSTS, ARM_D = ((-0.7, 5.14, 10.99, 16.06), (-0.7, 5.14, 10.99, 17.6)), 2.5
+ARM_O, ARM_YAW = (-8.55, -3.09), -9.7  # front west corner and heading in the tower frame
+TIP_O, TIP_YAW = (9.675, -4.365), -56.3  # middle of the platform's root and its heading
 
 
 def arm_point(u, v, z):
-    """point of the arm frame in the tower frame"""
+    """Point of the arm in the tower's frame"""
     c, s = np.cos(np.radians(ARM_YAW)), np.sin(np.radians(ARM_YAW))
     return V(ARM_O[0] + c * u - s * v, ARM_O[1] + s * u + c * v, z)
+
+
+def arm_to_tip(u, v, z):
+    """The same point in the frame of the platform at the arm's end"""
+    p = arm_point(u, v, z) - V(*TIP_O, 0)
+    c, s = np.cos(np.radians(TIP_YAW)), np.sin(np.radians(TIP_YAW))
+    return V(c * p[0] + s * p[1], c * p[1] - s * p[0], z)
 
 
 def tower_to_world(p):
@@ -499,17 +694,18 @@ def tower_to_world(p):
 
 def arm_truss(K):
     """Main truss in its own frame: u along it to the east, v = 0 the front face. Round tubes, one lower
-    chord and three falling diagonals on each side; the rear chord hangs 0.8 to 1.5 m below the front one.
-    Chords measured in video f300 and f700 (0.3 m), shape from aerial photos of 7 and 13 December 2026."""
-    L, D, zt = ARM_L, ARM_D, 83.07
-    posts = (ARM_W, 5.9, 11.75, 17.0)
+    chord and three falling diagonals on each side. Place, heading and posts solved from aerial photos of
+    7 and 13 December 2026 (0.2 m); the lower chord's heights agree with video f300 and f700. The rear face
+    is mostly hidden: its depth is what fits between the walkway and the corner post."""
+    zt = 82.68
     K.mat("black")
     faces = []
-    for v, low in ((0, (75.5, 77.35, 79.0, 80.35)), (D, (74.35, 75.95, 77.85, 80.2))):
+    lows = ((75.6, 77.4, 79.1, 80.25), (74.35, 75.95, 77.85, 80.2))
+    for v, posts, low, end in zip((0, ARM_D), ARM_POSTS, lows, (16.9, 18.1)):
         top = [V(u, v, zt) for u in posts]
         foot = [V(u, v, z) for u, z in zip(posts, low)]
         faces.append((top, foot))
-        K.beam((ARM_W, v, zt), (L, v, zt), 0.42)
+        K.beam((posts[0], v, zt), (end, v, zt), 0.3)
         K.pipe(foot, 0.22, 18, 1.5)
         K.tube(foot[0], top[0], 0.24, 18)
         for i in (1, 2, 3):
@@ -528,377 +724,538 @@ def arm_truss(K):
         K.tube(t0[i], f1[i], 0.1, 12)
         if i < 3:
             K.tube(f0[i], f1[i + 1], 0.11, 12)
-    # front walkway: white toe beam and railing, grating behind
-    K.mat("white").box((0.1, -0.3, 83.3), (L + 0.1, -0.12, 83.7))
-    railing(K, [(0.1, -0.21, 83.7), (L + 0.1, -0.21, 83.7)], 1.0, 1.32, 0.045)
-    K.mat("steelD").box((0.1, -0.12, 83.32), (L + 0.1, 0.85, 83.42))
-    # open top: light rungs between two rails over the hoses, railing along the back
-    K.mat("white")
-    for v in (1.0, 3.6):
-        K.beam((0.3, v, 83.4), (L, v, 83.4), 0.14, 0.24)
-    for u in np.arange(0.9, L, 1.33):
-        K.beam((u, 1.0, 83.42), (u, 3.6, 83.42), 0.16, 0.12)
-    railing(K, [(0.3, D, 83.35), (L, D, 83.35)], 1.0, 1.6)
-    for i in range(4):
-        K.mat("black").pipe([(-0.6, 1.4 + 0.55 * i, 82.5), (L + 0.3, 1.4 + 0.55 * i, 82.5)], 0.18, 10)
-    K.mat("steel")
-    for i in range(3):
-        K.pipe([(0, 1.66 + 0.55 * i, 82.75), (L, 1.66 + 0.55 * i, 82.75)], 0.06, 10)
+    arm_walks(K)
+    arm_lines(K)
     # utility gallery hung inside the front face: white beam, rail, cable ladders, cabinets
-    g = 0.95
-    K.mat("white").beam((0, g, 80.5), (L - 0.6, g, 80.5), 0.3, 0.4)
-    K.beam((0, g, 81.75), (L - 0.6, g, 81.75), 0.09, 0.14)
-    K.beam((0, g, 82.75), (L - 0.6, g, 82.75), 0.09, 0.14)
+    g = 0.68
+    K.mat("white").beam((0.1, g, 80.5), (15.6, g, 80.5), 0.3, 0.4)
+    K.beam((0.1, g, 81.6), (15.6, g, 81.6), 0.09, 0.14)
+    for u in (1.39, 5.86, 6.9, 13.66, 13.89):
+        K.beam((u, g, 80.6), (u, g, 82.4), 0.13)
     for a, b, n in (
-        (1.15, 1.85, 6),
-        (2.1, 2.7, 4),
-        (2.7, 3.35, 5),
-        (3.85, 4.6, 6),
-        (6.8, 7.7, 4),
-        (8.0, 9.1, 6),
-        (12.3, 13.0, 4),
-        (13.0, 13.8, 4),
-        (14.1, 14.7, 5),
-        (15.2, 15.9, 4),
-        (15.9, 16.6, 4),
+        (1.73, 2.51, 6),
+        (2.91, 3.69, 5),
+        (4.28, 4.93, 6),
+        (7.25, 7.61, 4),
+        (7.61, 8.28, 4),
+        (11.04, 11.66, 5),
+        (14.19, 14.71, 3),
+        (14.71, 15.22, 3),
     ):
         for u in (a, b):
-            K.beam((u, g, 80.6), (u, g, 82.8), 0.13)
+            K.beam((u, g, 80.6), (u, g, 82.4), 0.13)
         for i in range(n):
-            z = 80.85 + 1.85 * i / (n - 1)
+            z = 80.85 + 1.5 * i / (n - 1)
             K.beam((a, g, z), (b, g, z), 0.09)
-    K.box((5.0, g - 0.1, 81.2), (5.65, g + 0.5, 82.75))
-    K.box((8.15, g + 0.05, 80.9), (8.95, g + 0.4, 82.5))
-    K.box((9.7, g - 0.15, 80.4), (11.4, g + 0.6, 82.75))
+    K.box((5.05, g - 0.1, 81.0), (5.65, g + 0.5, 82.35))
+    K.box((8.45, g + 0.05, 80.8), (8.9, g + 0.4, 82.2))
+    K.box((9.04, g - 0.1, 80.5), (10.33, g + 0.6, 82.4))
     K.mat("dark")
-    for u in (9.9, 10.4, 10.9):
-        for z in (80.75, 81.75):
-            K.box((u, g - 0.19, z), (u + 0.34, g - 0.14, z + 0.75))
-    K.mat("grey").box((12.3, g + 0.1, 80.9), (13.8, g + 0.45, 82.0))
-    K.box((15.2, g + 0.1, 80.9), (16.6, g + 0.45, 82.0))
-    K.mat("white").tube((ARM_W - 0.3, 0, 75.2), (ARM_W - 0.3, 0, 82.2), 0.07, 10)
+    for u in (9.12, 9.71):
+        for z in (80.72, 81.52):
+            K.box((u, g - 0.14, z), (u + 0.52, g - 0.09, z + 0.7))
+    # thin white tubes that follow three posts from the gallery to the lower chord
+    K.mat("white")
+    for u, z in ((-0.7, 75.95), (5.14, 77.7), (10.99, 79.35)):
+        K.pipe([(u + 0.34, 0.1, z), (u + 0.34, 0.1, 80.7), (u + 0.9, g - 0.1, 80.7)], 0.05, 12)
 
 
-def connector(K, P, L, zd):
-    """What stands on the end of the arm: connector plate, hose loops, the frame that carries them and the
-    cage behind it. Places from RGV's view of 25 Nov 2026, scaled with the deck's edges; height of the
-    frame checked in a SpaceX still of the static fire. P(u, v, z): u along the deck, v to the north."""
+def arm_walks(K):
+    """Walkway along the arm's front, the open frame over the pipes and the narrow walkway along its back"""
+    walk, zf = 82.88, 84.0  # floor of the walkway, top of the open frame
+    K.mat("white").box((0.28, 0.09, 82.72), (16.85, 0.25, 83.02))
+    railing(K, [(0.28, 0.17, walk), (16.81, 0.17, walk)], 1.12, 1.3, 0.035)
+    K.mat("steelD").box((0.28, 0.25, walk - 0.06), (16.85, 0.96, walk))
+    # inner railing, whose every second post is the leg of an arch over the pipes
+    K.mat("white").beam((0.3, 0.96, zf + 0.03), (17.9, 0.96, zf + 0.03), 0.09)
+    K.beam((0.3, 0.96, 83.5), (17.9, 0.96, 83.5), 0.05)
+    K.beam((1.0, 2.68, zf), (18.3, 2.68, zf), 0.12, 0.16)
+    for i in range(27):
+        u = 0.9 + 0.6525 * i
+        arch = i % 2 == 1
+        K.beam((u, 0.96, walk - 0.05), (u, 0.96, zf), 0.12 if arch else 0.06)
+        if arch:
+            K.beam((u, 0.96, zf - 0.02), (u, 2.68, zf - 0.02), 0.14, 0.12)
+            K.beam((u, 2.68, 82.7), (u, 2.68, zf), 0.12)
+    # slanting hood where the pipes come in from the hinge
+    for o in (0.0, 0.17):
+        K.beam((0.02 + o, 0.76, zf + 0.06), (0.86 + o, 2.86, zf + 0.06), 0.1, 0.05)
+    for u, v in ((0.05, 0.8), (0.88, 2.8)):
+        K.beam((u, v, 82.75), (u, v, zf + 0.06), 0.09)
+    # back walkway: starts east of the corner post, in front of which only its railing goes on
+    K.mat("steelD").box((4.0, 2.76, 83.04), (13.4, 3.35, 83.1))
+    K.mat("white")
+    railing(K, [(4.0, 3.33, 83.1), (10.1, 3.33, 83.1)], 1.1, 1.3, 0.035)
+    railing(K, [(10.35, 3.33, 83.1), (13.37, 3.33, 83.1), (13.37, 2.75, 83.1)], 1.1, 1.3, 0.035)
+    railing(K, [(1.7, 2.72, zf), (4.0, 2.72, zf)], 0.85, 1.2, 0.035)
+    K.mat("black")
+    for u in np.arange(4.3, 13.4, 1.8):
+        K.beam((u, ARM_D, 82.75), (u, 3.33, 82.98), 0.1, 0.12)
+
+
+def valve(K, p, d, r):
+    """Valve in a pipe along d: body between two bolted flanges, neck, actuator on top"""
+    p, d, up = V(*p), unit(V(*d)), V(0, 0, 1)
+    K.mat("steel").lathe(
+        p - d * r * 2.2, p + d * r * 2.2, [(0, r), (0.25, r * 1.35), (0.75, r * 1.35), (1, r)], 16
+    )
+    for s in (-1, 1):
+        c = p + d * s * r * 2.2
+        K.tube(c - d * 0.03, c + d * 0.03, r * 1.55, 18)
+        K.bolts(c, d, r * 1.33, 10, 0.045, 0.05)
+    K.tube(p + up * r, p + up * r * 2.4, r * 0.5, 12)
+    K.mat("steelD").tube(p + up * r * 2.4, p + up * r * 3.6, r * 0.95, 16)
+
+
+def arm_lines(K):
+    """Pipes inside the open frame, from the photos of 7 December: insulated ones with valves half-way, two
+    bare tubes above them that turn down, three yellow labels on the pipe nearest the booster"""
+    K.mat("black")
+    for v, z, r in ((1.38, 82.98, 0.16), (1.92, 83.25, 0.25), (2.42, 83.3, 0.14)):
+        K.tube((-0.5, v, z), (12.9, v, z), r, 18)
+    for v, z, r in ((1.25, 83.2, 0.14), (1.65, 83.35, 0.2), (2.28, 83.4, 0.2)):
+        K.tube((13.2, v, z), (17.6, v, z), r, 18)
+    K.tube((12.9, 1.92, 83.25), (13.2, 2.28, 83.4), 0.2, 16)
+    K.tube((12.9, 1.38, 82.98), (13.2, 1.65, 83.35), 0.16, 16)
+    K.mat("steel")
+    for v in (2.1, 2.24):
+        K.pipe(
+            [(1.0, v, 83.72), (13.15 + (v - 2.1), v, 83.78), (13.15, 1.42, 83.78), (13.15, 1.4, 83.2)],
+            0.045,
+            12,
+        )
+    for a, v, b in ((12.85, 2.54, 1.36), (13.93, 1.74, 1.42)):
+        K.pipe([(17.9, v, 83.86), (a, v, 83.86), (a, b, 83.86), (a, b, 83.2)], 0.055, 12)
+    for p, r in (
+        ((7.1, 2.42, 83.3), 0.13),
+        ((7.85, 2.42, 83.3), 0.13),
+        ((7.55, 1.92, 83.3), 0.2),
+        ((13.5, 2.28, 83.4), 0.16),
+    ):
+        valve(K, p, (1, 0, 0), r)
+    for u, v, z in ((5.64, 1.92, 83.5), (8.9, 1.6, 83.35), (10.85, 1.6, 83.35), (15.1, 1.5, 83.4)):
+        K.mat("steel").tube((u, v, z - 0.1), (u, v, z + 0.18), 0.05, 12)
+        K.lathe(
+            (u - 0.12, v, z + 0.18),
+            (u + 0.12, v, z + 0.18),
+            [(0, 0.05), (0.2, 0.08), (0.8, 0.08), (1, 0.05)],
+            12,
+        )
+    for u in (14.15, 15.5, 16.83):
+        K.mat("yellow").box((u - 0.18, 2.18, 83.595), (u + 0.18, 2.38, 83.615))
+        K.mat("dark").box((u - 0.12, 2.25, 83.613), (u + 0.12, 2.31, 83.62))
+
+
+def slope_rail(K, pts):
+    """Inner handrail of the platform: level beside the cage, then down to the deck"""
+    a, b, c = (V(*p) for p in pts)
+    up = V(0, 0, 1)
+    for f in (0.5, 1.0):
+        K.beam(a + up * 1.07 * f, b + up * 1.07 * f, 0.06)
+        K.beam(b + up * 1.07 * f, c + (a - b) * 0.12 * (1 - f) * 2 + up * 0.03, 0.06)
+    for p in (a, (a + b) / 2, b):
+        K.beam(p, p + up * 1.07, 0.06)
+    m = (b + c) / 2
+    K.beam(m, m + up * 0.53, 0.06)
+
+
+def connector(K, zd):
+    """Equipment on the platform, in the platform's own frame: pipe frame with valves, cage with racks of
+    tubes, hoses over their frame into the plate at the tip. Plan from aerial photos of 7 and 13 December 2026
+    (0.2 m), heights from the photos of 7 December and video f300 to f700. The number of hoses is a guess."""
 
     def bar(a, b, w, h=None):
-        K.beam(P(a[0], a[1], zd + a[2]), P(b[0], b[1], zd + b[2]), w, h)
+        K.beam((a[0], a[1], zd + a[2]), (b[0], b[1], zd + b[2]), w, h)
 
-    def rod(a, b, r, n=10):
-        K.tube(P(a[0], a[1], zd + a[2]), P(b[0], b[1], zd + b[2]), r, n)
+    def rod(a, b, r, n=12):
+        K.tube((a[0], a[1], zd + a[2]), (b[0], b[1], zd + b[2]), r, n)
 
-    # carriage rails and the plate, with couplings towards the booster
-    K.mat("dark")
-    for v in (-1.05, 0.55):
-        bar((L - 3.4, v, 0.16), (L - 0.2, v, 0.16), 0.16, 0.22)
-        for u in (L - 1.15, L - 0.35):
-            rod((u, v - 0.13, 0.32), (u, v + 0.13, 0.32), 0.1, 12)
-    bar((L - 1.0, -0.25, 0.42), (L - 0.3, -0.25, 0.42), 1.75, 0.14)
-    K.mat("black")
-    bar((L - 0.45, -1.1, 0.86), (L - 0.45, 0.6, 0.86), 0.12, 0.86)
-    for z in (0.44, 1.28):
-        bar((L - 0.4, -1.16, z), (L - 0.4, 0.66, z), 0.24, 0.1)
-    for v in (-1.12, -0.25, 0.62):
-        bar((L - 0.4, v, 0.44), (L - 0.4, v, 1.28), 0.24, 0.1)
-        bar((L - 0.55, v, 1.2), (L - 1.0, v, 0.45), 0.1)
-    for i in range(5):
-        for j, z in enumerate((0.68, 1.04)):
-            v = -0.93 + 0.34 * i
-            r = 0.075 if (i + j) % 3 else 0.055
-            K.mat("steelD").lathe(
-                P(L - 0.42, v, zd + z),
-                P(L - 0.2, v, zd + z),
-                [(0, r * 1.35), (0.3, r * 1.35), (0.31, r), (0.8, r), (0.81, r * 1.2), (1, r * 1.2)],
-                14,
-            )
-            K.mat("tan")
-            rod((L - 0.2, v, z), (L - 0.17, v, z), r * 0.8, 12)
-    K.mat("steelD")
-    for v in (-1.2, 0.72):  # guide pins
-        rod((L - 0.7, v, 0.95), (L - 0.12, v, 0.95), 0.05)
-        rod((L - 0.12, v, 0.95), (L - 0.02, v, 0.95), 0.03)
-    K.mat("dark")
-    for u, v, z, w in (
-        (L - 0.75, -1.45, 0.95, 0.3),
-        (L - 1.1, -1.35, 0.6, 0.24),
-        (L - 0.8, 1.05, 0.35, 0.34),
-    ):
-        K.cbox(P(u, v, zd + z), (w, w, w * 0.8))
-    # frame that carries the loops
-    K.mat("black")
-    top = 1.95
-    for z in (top, top - 0.36):
-        bar((L - 3.2, -0.65, z), (L - 3.2, 1.3, z), 0.18, 0.14)
-    for v, foot in ((-0.55, -0.7), (1.18, 1.53)):
-        bar((L - 2.4, foot, 0), (L - 3.2, v, top), 0.24)
-        bar((L - 4.0, v, 0), (L - 3.25, v, top - 0.4), 0.14)
-        bar((L - 3.65, v, 0.85), (L - 2.75, (v + foot) / 2, 0.85), 0.1)
-    rod((L - 2.17, -1.64, 0.16), (L - 2.7, -1.05, 1.15), 0.13, 14)  # strut to the south
-    K.mat("steelD")
-    rod((L - 2.7, -1.05, 1.15), (L - 3.1, -0.6, top - 0.1), 0.075)
-    rod((L - 3.3, 0.55, top - 0.12), (L - 5.7, 0.8, 1.75), 0.07)
+    # pipe frame between the arm and the cage
     K.mat("steel")
-    for i in range(4):  # clamp bars over the hoses
-        bar((L - 3.07, -0.6, top + 0.06 - 0.1 * i), (L - 3.07, 1.25, top + 0.06 - 0.1 * i), 0.05, 0.04)
-    K.mat("white").lathe(
-        P(L - 2.3, 1.2, zd + 0.08),
-        P(L - 2.3, 1.2, zd + 1.25),
-        [(0, 0.12), (0.06, 0.17), (0.9, 0.17), (1, 0.08)],
-        16,
-    )
+    for v, u0 in ((-0.84, 0.5), (0.84, -0.5)):
+        bar((u0, v, 1.1), (2.68, v, 1.1), 0.12, 0.16)
+        for u in np.linspace(u0, 1.95, 3):
+            bar((u, v, -0.05), (u, v, 1.05), 0.08)
+        bar((u0, v, 0.55), (2.68, v, 0.55), 0.05)
+    bar((0.5, -0.84, 1.1), (-0.5, 0.84, 1.1), 0.16, 0.12)
+    bar((1.95, -0.84, 1.1), (1.95, 0.84, 1.1), 0.08)
+    for m, r, a, v, z in (
+        ("black", 0.13, (17.4, 1.25, 83.2), -0.62, 0.5),
+        ("black", 0.17, (17.4, 1.65, 83.35), -0.28, 0.72),
+        ("black", 0.17, (17.4, 2.28, 83.4), 0.16, 0.72),
+        ("steel", 0.055, (17.7, 1.74, 83.86), 0.42, 1.0),
+        ("steel", 0.055, (17.7, 2.54, 83.86), 0.62, 1.0),
+    ):
+        K.mat(m).pipe([arm_to_tip(*a), (0.12, v, zd + z), (3.0, v, zd + z)], r, 16, 1.6)
+    for u, v, z, r in ((0.55, -0.28, 0.72, 0.15), (1.3, -0.62, 0.5, 0.12), (1.45, 0.16, 0.72, 0.15)):
+        valve(K, (u, v, zd + z), (1, 0, 0), r)
+    K.mat("yellow").box((1.86, 0.06, zd + 0.885), (2.2, 0.26, zd + 0.905))
+    # cage: racks of short tubes, corrugated hoses, small cabinets
+    u0, u1, v0, v1, h = 2.68, 4.22, -0.8, 1.0, 1.72
+    K.mat("steel")
+    for u in (u0, 3.06, u1):
+        for v in (v0, v1):
+            bar((u, v, 0), (u, v, h), 0.09)
+        bar((u, v0, h), (u, v1, h), 0.1)
+    for v in (v0, v1):
+        for z in (0.5, 1.15, h):
+            bar((u0, v, z), (u1, v, z), 0.07)
+        for u in np.linspace(3.18, u1 - 0.12, 8):
+            bar((u, v, 0.5), (u, v, h), 0.03)
+    K.mat("dark")
+    bar((u1 + 0.06, v0, h - 0.12), (u1 + 0.06, v1, h - 0.12), 0.06, 0.22)
     K.mat("steelD")
-    for z in (0.35, 0.95):
-        rod((L - 2.3, 1.2, z), (L - 2.3, 1.2, z + 0.05), 0.185, 16)
-    # hoses: over the frame, down in loops that swing north, into the back of the plate
+    for v in np.arange(v0 + 0.1, v1, 0.1):  # two rows of short tubes between the first two bars
+        for u in (2.8, 2.93):
+            rod((u, v, h - 0.3), (u, v, h + 0.12), 0.03, 10)
+    K.mat("steel")
+    for z in (h - 0.26, h + 0.06):
+        bar((2.87, v0, z), (2.87, v1, z), 0.05, 0.03)
+    for g in (-0.42, 0.52):
+        for i in range(5):
+            v = g + 0.085 * (i - 2)
+            K.pipe(
+                [
+                    (3.1, v, zd + 1.05),
+                    (3.24, v, zd + 1.62),
+                    (3.5, v + 0.1, zd + 1.74),
+                    (3.78, v - 0.08, zd + 1.7),
+                    (4.0, v, zd + 1.45),
+                    (4.3, v, zd + 1.2),
+                ],
+                0.034,
+                12,
+                4,
+            )
+    for i, v in enumerate((-0.5, 0.05, 0.6)):
+        K.mat("grey").cbox((3.6, v, zd + 0.6), (0.6, 0.42, 1.0 - 0.12 * i))
+    # raised walkways beside the cage, two pale steps down to the deck, inner handrails
+    for v, w in ((-1.2, 0.62), (1.32, 0.52)):
+        K.mat("steelD")
+        bar((0.75, v, 0.4), (3.3, v, 0.4), w, 0.06)
+        K.mat("white")
+        for i in range(2):
+            bar((3.5 + 0.34 * i, v, 0.28 - 0.13 * i), (3.82 + 0.34 * i, v, 0.28 - 0.13 * i), w, 0.05)
+    K.mat("steel")
+    slope_rail(K, ((4.3, 1.06, zd), (5.6, 1.12, zd), (7.45, 1.4, zd)))
+    slope_rail(K, ((4.3, -0.92, zd), (5.3, -0.96, zd), (7.2, -1.12, zd)))
+    # frame that carries the hoses, its struts, clamps behind it
+    uf, top = 6.16, 1.5
+    K.mat("black")
+    for z in (top + 0.12, top - 0.42):  # the hoses pass between the two bars
+        bar((uf, -0.72, z), (uf, 1.16, z), 0.16, 0.13)
+    for v, foot in ((-0.62, -0.98), (1.06, 1.16)):
+        bar((uf + 0.75, foot, 0), (uf, v, top), 0.2)
+        bar((uf - 0.75, foot, 0), (uf - 0.05, v, top - 0.35), 0.13)
+    K.mat("steel")
+    bar((uf + 0.05, 1.12, top - 0.1), (7.55, 1.6, 0.05), 0.12)
+    for a, b in ((-0.66, -0.02), (0.26, 0.92)):
+        for i in range(4):
+            bar((uf + 0.2 + 0.09 * i, a, top + 0.12), (uf + 0.2 + 0.09 * i, b, top + 0.12), 0.035, 0.1)
+        for v in (a, b):
+            bar((uf + 0.14, v, top - 0.12), (uf + 0.54, v, top - 0.12), 0.05, 0.5)
+    hoses(K, zd, uf, top)
+    # rails on the well's edge, the plate and its two ribbed heads
+    K.mat("dark")
+    for v in (-0.86, 1.02):
+        bar((7.9, v, 0.12), (9.85, v, 0.12), 0.16, 0.22)
+        for u in (8.9, 9.6):
+            rod((u, v - 0.13, 0.28), (u, v + 0.13, 0.28), 0.1, 14)
+    bar((9.3, 0.1, 0.36), (9.85, 0.1, 0.36), 1.8, 0.14)
+    K.mat("black")
+    bar((9.8, -0.74, 0.9), (9.8, 0.95, 0.9), 0.12, 0.8)
+    for z in (0.5, 1.32):
+        bar((9.84, -0.8, z), (9.84, 1.0, z), 0.22, 0.1)
+    for v in (-0.76, 0.1, 0.96):
+        bar((9.84, v, 0.5), (9.84, v, 1.32), 0.22, 0.1)
+        bar((9.7, v, 1.25), (9.35, v, 0.42), 0.1)
+    for v in (-0.33, 0.53):
+        K.mat("taupe").cbox((10.02, v, zd + 0.72), (0.3, 0.5, 0.42))
+        K.mat("steel")
+        for i in range(5):
+            bar((10.06, v - 0.27, 1.02 + 0.095 * i), (10.06, v + 0.27, 1.02 + 0.095 * i), 0.36, 0.045)
+        K.mat("steelD")
+        bar((9.98, v, 0.95), (9.98, v, 1.46), 0.18, 0.3)
+        for s in (-0.2, 0.2):
+            K.bolts((10.18, v + s, zd + 0.72), (1, 0, 0), 0.05, 4, 0.03, 0.03)
+    for v in (-0.88, 1.08):  # guide pins
+        rod((9.6, v, 1.0), (10.15, v, 1.0), 0.05)
+        rod((10.15, v, 1.0), (10.25, v, 1.0), 0.03)
+    # two floodlights at the edge of the well
+    for u, v in ((7.98, -1.06), (7.62, 1.66)):
+        K.mat("steelD")
+        bar((u, v, 0), (u, v, 0.28), 0.06)
+        bar((u - 0.1, v, 0.36), (u + 0.08, v, 0.36), 0.3, 0.22)
+        K.mat("white")
+        bar((u + 0.08, v, 0.36), (u + 0.1, v, 0.36), 0.26, 0.18)
+
+
+def hoses(K, zd, uf, top):
+    """Hoses of the connector: over the frame at uf, sagging a little, into the back of the plate"""
     rg = np.random.default_rng(11)
-    mats = (
-        "black",
-        "steelD",
-        "red",
-        "black",
-        "tan",
-        "black",
-        "black",
-        "steelD",
-        "black",
-        "black",
-        "tan",
-        "black",
-    )
-    mats += ("black", "steelD", "black", "black", "tan", "black", "black")
-    size = {"black": 0.075, "red": 0.085, "steelD": 0.04, "tan": 0.032}
+    mats = "black steelD red black tan black red steelD black black tan black steelD black".split()
+    size = {"black": 0.07, "red": 0.075, "steelD": 0.04, "tan": 0.034}
     for i, m in enumerate(mats):
         f = i / (len(mats) - 1)
-        v = -0.55 + 1.75 * f + rg.uniform(-0.06, 0.06)
-        end, z = -0.95 + 0.34 * (i % 5), 0.62 + 0.36 * (i % 2)
-        c = -0.95 + 1.6 * (f * 0.7 + 0.3 * round(f * 3) / 3)  # leaves the cage in four bundles
-        swing = v + 0.45 * f + rg.uniform(-0.18, 0.18)
+        v = -0.6 + 1.6 * f + rg.uniform(-0.05, 0.05)
+        end, z = -0.62 + 0.36 * (i % 5), 0.72 + 0.4 * (i % 2)
+        c = -0.62 + 1.4 * (f * 0.7 + 0.3 * round(f * 3) / 3)  # leaves the cage in four bundles
         r = size[m] * rg.uniform(0.85, 1.2)
+        swing = v + rg.uniform(-0.1, 0.1)
         K.mat(m).pipe(
             [
-                P(L - 6.0, c, zd + 1.4 - 0.25 * (i % 3)),
-                P(L - 5.3, c, zd + 1.35 - 0.25 * (i % 3)),
-                P(L - 4.5, (c + v) / 2, zd + rg.uniform(0.55, 0.95)),
-                P(L - 3.75, v, zd + rg.uniform(1.3, 1.6)),
-                P(L - 3.4, v, zd + top + 0.1 + r),
-                P(L - 2.95, v, zd + top + 0.08 + r),
-                P(L - 2.45, swing, zd + rg.uniform(1.35, 1.75)),
-                P(L - 1.75, (swing + end) / 2 + 0.25 * f, zd + rg.uniform(0.35, 0.95)),
-                P(L - 1.15, end + 0.1 * f, zd + z - rg.uniform(0, 0.15)),
-                P(L - 0.55, end, zd + z),
+                (3.9, c, zd + 1.3 - 0.22 * (i % 3)),
+                (4.5, c, zd + 1.25 - 0.22 * (i % 3)),
+                (5.05, (c + v) / 2, zd + rg.uniform(0.55, 0.9)),
+                (5.6, v, zd + rg.uniform(1.0, 1.25)),
+                (uf - 0.12, v, zd + top - 0.2 + 0.14 * (i % 3)),
+                (uf + 0.6, v, zd + top - 0.17 + 0.14 * (i % 3)),
+                (uf + 1.3, swing, zd + rg.uniform(1.2, 1.5)),
+                (uf + 2.2, (swing + end) / 2, zd + rg.uniform(0.75, 1.1)),
+                (9.1, end, zd + z - rg.uniform(0, 0.12)),
+                (9.75, end, zd + z),
             ],
             r,
-            10,
+            12,
             3,
         )
         K.mat("steel")
-        rod((L - 0.72, end, z), (L - 0.5, end, z), r * 1.25, 12)
-        rod((L - 6.0, c, 1.4 - 0.25 * (i % 3)), (L - 5.8, c, 1.4 - 0.25 * (i % 3)), r * 1.25, 12)
-    K.mat("red").pipe(
+        for u, w, h in ((9.62, end, z), (4.05, c, 1.3 - 0.22 * (i % 3))):
+            K.tube((u, w, zd + h), (u + 0.18, w, zd + h), r * 1.25, 14)
+    # one large hose that rises behind the frame and drops in a bow, one large pale line beside it
+    K.mat("black").pipe(
         [
-            P(L - 2.1, 1.75, zd + 0.1),
-            P(L - 1.5, 1.7, zd + 0.55),
-            P(L - 1.0, 1.4, zd + 0.5),
-            P(L - 0.85, 1.05, zd + 0.4),
+            (4.1, 0.1, zd + 1.0),
+            (5.2, 0.1, zd + 0.7),
+            (5.8, 0.0, zd + 1.3),
+            (uf + 0.2, -0.06, zd + top - 0.12),
+            (7.2, -0.1, zd + top + 0.16),
+            (7.9, -0.15, zd + 1.2),
+            (8.5, -0.3, zd + 0.62),
+            (9.7, -0.33, zd + 0.8),
         ],
-        0.07,
-        10,
-        4,
+        0.115,
+        16,
+        3,
     )
-    # cage with racks of tubes and small cabinets
-    u0, u1, v0, v1, h = L - 7.4, L - 5.75, -1.25, 0.95, 1.9
-    K.mat("steel")
-    for u in (u0, (u0 + u1) / 2, u1):
-        for v in (v0, v1):
-            bar((u, v, 0), (u, v, h), 0.09)
-        bar((u, v0, h), (u, v1, h), 0.09)
-    for v in (v0, v1):
-        for z in (0.5, 1.2, h):
-            bar((u0, v, z), (u1, v, z), 0.07)
-        for u in np.linspace(u0 + 0.12, u1 - 0.12, 11):
-            bar((u, v, 0.5), (u, v, h), 0.03)
-    for u in np.linspace(u0 + 0.2, u1 - 0.2, 6):
-        bar((u, v0, h + 0.03), (u, v1, h + 0.03), 0.05)
-    K.mat("dark")
-    bar((u1 + 0.05, v0, h - 0.12), (u1 + 0.05, v1, h - 0.12), 0.06, 0.22)
+    K.mat("taupe").pipe(
+        [
+            (4.1, 0.62, zd + 1.0),
+            (5.4, 0.6, zd + 1.15),
+            (uf, 0.62, zd + top - 0.1),
+            (7.4, 0.66, zd + top + 0.02),
+            (8.4, 0.72, zd + 1.15),
+            (9.7, 0.6, zd + 1.0),
+        ],
+        0.1,
+        16,
+        3,
+    )
+    # ribbed orange hose on the north side
+    path = [V(7.0, 1.02, zd + 1.3), V(7.7, 1.12, zd + 1.05), V(8.3, 1.14, zd + 0.78), V(8.9, 1.04, zd + 0.62)]
+    path.append(V(9.7, 0.82, zd + 0.7))
+    K.mat("orange").pipe(path, 0.06, 14, 3)
+    for a, b in zip(path, path[1:]):
+        n = int(np.linalg.norm(b - a) / 0.09)
+        for i in range(n):
+            p = a + (b - a) * (i + 0.5) / n
+            K.tube(p - unit(b - a) * 0.02, p + unit(b - a) * 0.02, 0.075, 14)
+    # cable chain above the hoses
+    a, b, up = V(8.05, 0.3, zd + 1.36), V(9.6, 0.36, zd + 1.5), V(0, 0, 1)
+    d = unit(b - a)
+    n = V(-d[1], d[0], 0)
+    for i in range(13):
+        p = a + (b - a) * i / 12
+        K.mat("dark")
+        for s in (-1, 1):
+            K.beam(p + n * 0.13 * s - d * 0.05, p + n * 0.13 * s + d * 0.05, 0.025, 0.12)
+        K.mat("steel").beam(p - n * 0.15 + up * 0.065, p + n * 0.15 + up * 0.065, 0.045, 0.02)
+        K.beam(p - n * 0.15 - up * 0.065, p + n * 0.15 - up * 0.065, 0.045, 0.02)
+
+
+def tip_apron(K, zd):
+    """Shelf of mesh in front of the connector, on white brackets that lean out from the deck. Its outer edge
+    bends inwards to follow the booster. Corners solved from four aerial photos of December 2026 (0.2 m)."""
+    up = V(0, 0, 1)
+    z = zd + 1.12
+    out = [V(11.13, -1.37, z), V(11.05, -0.5, z), V(10.92, 0.33, z), V(10.97, 1.2, z), V(11.03, 2.06, z)]
+    inn = [V(10.6, -1.38, z), V(10.59, -0.5, z), V(10.57, 0.33, z), V(10.54, 1.2, z), V(10.5, 2.0, z)]
+    low = [V(10.45, v, zd + 0.1) for v in (-1.35, -0.5, 0.33, 1.2, 2.03)]
     K.mat("steelD")
-    for v in np.arange(v0 + 0.08, v1, 0.11):  # upper rack of short tubes
-        rod((u0 + 0.35, v, h + 0.06), (u0 + 0.35, v, h + 0.42), 0.032, 8)
-    K.mat("steel")
-    for z in (h + 0.12, h + 0.42):
-        bar((u0 + 0.35, v0, z), (u0 + 0.35, v1, z), 0.07)
-    for i, v in enumerate((-0.95, -0.35, 0.25)):
-        K.mat("grey").cbox(P(u0 + 0.65, v + 0.1, zd + 0.7), (0.5, 0.5, 1.2 - 0.15 * i))
-    # raised walkways beside the cage, steps down to the deck, inner handrails
-    for v in (-1.75, 1.6):
-        w = 0.7 if v < 0 else 0.95
-        K.mat("steelD")
-        bar((0.1, v, 0.4), (L - 6.35, v, 0.4), w, 0.06)
-        K.mat("white")
-        for i in range(2):
-            bar(
-                (L - 6.2 + 0.3 * i, v - w / 2, 0.28 - 0.13 * i),
-                (L - 6.2 + 0.3 * i, v + w / 2, 0.28 - 0.13 * i),
-                0.26,
-                0.05,
-            )
-    K.mat("steel")
-    for v, a, b in ((1.2, L - 3.9, L - 5.65), (-1.4, L - 4.3, L - 5.65)):
-        railing(K, [P(a, v, zd), P(b, v, zd)], 1.05, 0.9)
-    # hoses from the arm's truss into the cage
-    for i, m in enumerate(("black", "red", "black", "steel", "black", "black", "black", "black", "steel")):
-        v = -1.05 + 0.23 * i
-        s = tower_to_world(arm_point(ARM_L - 0.2, 1.3 + 0.24 * i, 82.6))
-        K.mat(m).pipe(
-            [
-                s,
-                P(0.45, v, zd + 0.35),
-                P(0.95, v, zd + 0.9 + 0.12 * (i % 3)),
-                P(1.7, v, zd + 0.95 + 0.12 * (i % 3)),
-            ],
-            0.11 if m == "black" else 0.08,
-            10,
-            4,
-        )
+    for i in range(4):
+        K.slab([inn[i], out[i], out[i + 1], inn[i + 1]], 0.02)
+    K.mat("dark")
+    for i in range(4):  # bracing under the mesh
+        a, b = (inn[i], out[i + 1]) if i % 2 else (out[i], inn[i + 1])
+        K.beam(a - up * 0.05, b - up * 0.05, 0.05)
+    K.mat("white")
+    for row, w in ((out, 0.09), (inn, 0.05), (low, 0.09)):
+        for a, b in zip(row, row[1:]):
+            K.beam(a, b, w)
+    for i in range(5):
+        K.beam(out[i], inn[i], 0.05)
+        K.beam(low[i], inn[i], 0.06)
+        K.beam(low[i], (out[i] + inn[i]) / 2 + up * (-0.03), 0.06)
+        K.beam(V(9.95, low[i][1], zd - 0.02), low[i], 0.08, 0.1)
+    for i in range(4):  # zigzag between the lower tube and the outer edge
+        m = (low[i] + low[i + 1]) / 2
+        K.beam(out[i], m, 0.05)
+        K.beam(m, out[i + 1], 0.05)
+    # small guard at each end, sloping down to the platform's railing
+    for a, b, c, e in (
+        (inn[0], out[0], V(11.09, -0.92, z), V(10.02, -1.38, z)),
+        (inn[-1], out[-1], V(11.0, 1.6, z), V(10.08, 2.08, z)),
+    ):
+        for h in (0.45, 0.9):
+            K.beam(a + up * h, b + up * h, 0.05)
+            K.beam(b + up * h, c + up * h, 0.05)
+            K.beam(a + up * h, e + up * (h - 0.92), 0.05)
+        for p in (a, b, c):
+            K.beam(p, p + up * 0.9, 0.06)
 
 
 def boom(K):
-    """End of the arm, beside the booster's top ring (world frame). x of its corners from f500 and f700;
-    y from the ring hiding it in f1."""
-    a, b = V(-8.3, 8.6, 0), V(-2.6, 2.2, 0)
-    q, up = unit(b - a), V(0, 0, 1)
-    n = V(-q[1], q[0], 0)  # to the north-east
-    L = np.linalg.norm(b - a)
-
-    def P(u, v, z):
-        return a + q * u + n * v + up * z
-
-    zd = 82.88
+    """Platform at the arm's end, in its own frame: u towards the booster, v to the north-east. Plan solved
+    from aerial photos of 7 and 13 December 2026, which agree to 0.3 m; heading and heights as in video f300
+    to f700. In the video it seems some 3 m further south: the video camera's error at this height."""
+    up, zd = V(0, 0, 1), 82.88
     # truss under the deck: posts and falling diagonals, a plated floor with zigzag ribs beneath, two
-    # handrails and a toe strip along each side (shape from the aerial photos, ends from the video)
-    e = L - 1.45
+    # handrails and a toe strip along each side
+    e, s0, s1 = 9.1, -1.2, 1.8
 
     def zb(u):  # top of the floor
         return 79.55 + 1.1 * u / e
 
-    posts = (0, 1.95, 3.85, 5.65, e)
-    for v in (-1.5, 1.5):
-        K.mat("black").beam(P(0, v, zd - 0.32), P(e + 0.15, v, zd - 0.32), 0.26, 0.3)
-        K.beam(P(-0.1, v, zb(0) - 0.15), P(e + 0.45, v, zb(e) - 0.15), 0.26, 0.32)
+    posts = (0, 1.85, 3.7, 5.5, 7.3, e)
+    for v, o in ((s0, -0.13), (s1, 0.13)):
+        K.mat("black").beam((0, v, zd - 0.32), (e + 0.15, v, zd - 0.32), 0.26, 0.3)
+        K.beam((-0.1, v, zb(0) - 0.15), (e + 0.28, v, zb(e) - 0.15), 0.26, 0.32)
         for u in posts:
-            K.beam(P(u, v, zb(u)), P(u, v, zd - 0.4), 0.24)
-            bolt_heads(K, [P(u + o, v, zd - 0.17) for o in (-0.2, 0.2)], (0, 0, 1), 0.08)
+            K.beam((u, v, zb(u)), (u, v, zd - 0.4), 0.24)
         for a0, b0 in zip(posts, posts[1:]):
-            K.beam(P(a0 + 0.1, v, zd - 0.45), P(b0 - 0.1, v, zb(b0) + 0.05), 0.2, 0.22)
+            K.beam((a0 + 0.1, v, zd - 0.45), (b0 - 0.1, v, zb(b0) + 0.05), 0.2, 0.22)
         for h in (0.72, 1.3):
-            K.beam(P(0, v * 1.09, zb(0) + h), P(e, v * 1.09, zb(e) + h), 0.05, 0.08)
-        K.mat("steelD").beam(P(0, v * 1.08, zb(0) + 0.12), P(e, v * 1.08, zb(e) + 0.12), 0.02, 0.2)
+            K.beam((0, v + o, zb(0) + h), (e, v + o, zb(e) + h), 0.05, 0.08)
+        K.mat("steelD").beam((0, v + o, zb(0) + 0.12), (e, v + o, zb(e) + 0.12), 0.02, 0.2)
     K.mat("black").slab(
         [
-            P(-0.1, 1.45, zb(0) - 0.12),
-            P(-0.1, -1.45, zb(0) - 0.12),
-            P(e + 0.45, -1.45, zb(e) - 0.12),
-            P(e + 0.45, 1.45, zb(e) - 0.12),
+            (-0.1, s0 + 0.05, zb(0) - 0.12),
+            (e + 0.28, s0 + 0.05, zb(e) - 0.12),
+            (e + 0.28, s1 - 0.05, zb(e) - 0.12),
+            (-0.1, s1 - 0.05, zb(0) - 0.12),
         ],
         0.06,
     )
     for u in posts:
         for z in (zb(u) - 0.2, zd - 0.32):
-            K.beam(P(u, -1.5, z), P(u, 1.5, z), 0.2, 0.24)
+            K.beam((u, s0, z), (u, s1, z), 0.2, 0.24)
     K.mat("steelD")
-    zig = np.linspace(0, e, 8)
+    zig = np.linspace(0, e, 9)
     for i, (a0, b0) in enumerate(zip(zig, zig[1:])):
-        s = 1.4 if i % 2 else -1.4
-        K.beam(P(a0, s, zb(a0) - 0.33), P(b0, -s, zb(b0) - 0.33), 0.2, 0.08)
+        a, b = (s1 - 0.1, s0 + 0.1) if i % 2 else (s0 + 0.1, s1 - 0.1)
+        K.beam((a0, a, zb(a0) - 0.33), (b0, b, zb(b0) - 0.33), 0.2, 0.08)
     # end plate with four small connectors
-    K.mat("black").beam(P(e + 0.2, -1.55, zb(e) + 0.05), P(e + 0.2, -1.55, zd - 0.45), 0.34, 0.06)
+    ve = s0 - 0.05
+    K.mat("black").beam((e + 0.12, ve, zb(e) + 0.05), (e + 0.12, ve, zd - 0.45), 0.34, 0.06)
     for h in (0.45, 0.75, 1.0, 1.55):
-        c = P(e + 0.36, -1.55, zb(e) + h)
-        K.mat("dark").beam(c - q * 0.1, c + q * 0.03, 0.17, 0.2)
-        K.mat("steel").tube(c + q * 0.03, c + q * 0.12, 0.07, 14)
-        K.tube(c + q * 0.12, c + q * 0.2, 0.05, 14)
+        c = V(e + 0.28, ve, zb(e) + h)
+        K.mat("dark").beam(c - (0.1, 0, 0), c + (0.03, 0, 0), 0.17, 0.2)
+        K.mat("steel").tube(c + (0.03, 0, 0), c + (0.12, 0, 0), 0.07, 14)
+        K.tube(c + (0.12, 0, 0), c + (0.2, 0, 0), 0.05, 14)
     # stair on the south-west side down to a small railed platform
-    K.mat("black").stair(P(-0.4, -2.65, zd + 0.1), P(2.45, -2.65, zb(2.45) + 0.1), 0.75)
-    f = [P(u, v, zb(2.9) + 0.1) for u, v in ((2.4, -3.1), (3.55, -3.1), (3.55, -1.65), (2.4, -1.65))]
+    K.mat("black").stair((0.35, -2.1, zd + 0.02), (3.2, -2.1, zb(3.2) + 0.1), 0.75)
+    f = [(u, v, zb(3.4) + 0.1) for u, v in ((3.15, -2.6), (4.35, -2.6), (4.35, -1.33), (3.15, -1.33))]
     K.mat("steelD").slab(f, 0.12)
     K.mat("black")
     railing(K, [f[0], f[1], f[2]], 1.1, 0.8, 0.03)
-    for u in (2.45, 3.5):
-        K.beam(P(u, -3.05, zb(2.9) - 0.1), P(u, -1.5, zb(2.9) - 0.25), 0.14, 0.2)
+    for u in (3.2, 4.3):
+        K.beam((u, -2.55, zb(3.4) - 0.1), (u, s0, zb(3.4) - 0.25), 0.14, 0.2)
     # inside: rack of bottles, hoses hanging in loops, a cabinet with a column of cable glands
     for i in range(5):
-        a0, b0 = P(0.45 + 0.27 * i, -0.95, zb(1) + 0.15), P(0.45 + 0.27 * i, -0.95, zb(1) + 1.5)
+        a0, b0 = V(0.45 + 0.27 * i, -0.65, zb(1) + 0.15), V(0.45 + 0.27 * i, -0.65, zb(1) + 1.5)
         K.mat("white").tank(a0, b0, 0.11, 0.6, 16)
         K.mat("steelD").tube(b0, b0 + up * 0.12, 0.03, 12)
     for h in (0.4, 1.1):
-        K.beam(P(0.3, -0.83, zb(1) + h), P(1.7, -0.83, zb(1) + h), 0.05, 0.08)
+        K.beam((0.3, -0.53, zb(1) + h), (1.7, -0.53, zb(1) + h), 0.05, 0.08)
     for i in range(12):
-        v, d0 = -1.05 + 0.17 * i, 0.12 * (i % 4)
+        v, d0 = -0.75 + 0.17 * i, 0.12 * (i % 4)
         K.mat("red" if i % 5 == 1 else "steelD" if i % 3 else "grey")
         K.pipe(
             [
-                P(1.9 + d0, v, zd - 0.2),
-                P(2.15 + d0, v, zb(2) + 0.95),
-                P(2.9, v, zb(3) + 0.35 + d0),
-                P(4.0 - d0, v * 0.8, zb(4) + 0.45 + d0),
-                P(4.7 - d0, v * 0.7, zd - 0.2),
+                (1.9 + d0, v, zd - 0.2),
+                (2.15 + d0, v, zb(2) + 0.95),
+                (2.9, v, zb(3) + 0.35 + d0),
+                (4.0 - d0, 0.3 + (v - 0.3) * 0.8, zb(4) + 0.45 + d0),
+                (4.7 - d0, 0.3 + (v - 0.3) * 0.7, zd - 0.2),
             ],
             0.05 + 0.012 * (i % 3),
             12,
             9,
         )
-    c = P(4.45, -1.0, zb(4.4) + 0.5)
-    K.mat("grey").beam(c - q * 0.22, c + q * 0.22, 0.35, 0.95)
-    K.mat("steelD").beam(c - q * 0.19 - n * 0.18, c + q * 0.19 - n * 0.18, 0.02, 0.88)
+    c = V(4.45, -0.7, zb(4.4) + 0.5)
+    K.mat("grey").beam(c - (0.22, 0, 0), c + (0.22, 0, 0), 0.35, 0.95)
+    K.mat("steelD").beam(c - (0.19, 0.18, 0), c + (0.19, -0.18, 0), 0.02, 0.88)
     for i in range(6):
-        g = c + q * 0.22 + up * (0.36 - 0.14 * i)
-        K.tube(g, g + q * 0.08, 0.035, 12)
-    # deck, wider than the truss, and a plate that joins it to the truss end
-    K.mat("steelD").slab([P(0, -2.0, zd), P(L, -2.15, zd), P(L, 2.15, zd), P(0, 2.0, zd)], 0.1)
-    e = [tower_to_world(arm_point(ARM_L, v, zd + 0.3)) for v in (0, ARM_D)]
-    K.add([e[0], P(0.4, -2.0, zd), P(0.4, 2.0, zd), e[1]], [(0, 1, 2, 3)])
+        g = c + (0.22, 0, 0.36 - 0.14 * i)
+        K.tube(g, g + (0.08, 0, 0), 0.035, 12)
+    # deck round the open well under the pipes and hoses; the well is wider near the tip
+    K.mat("steelD")
+    for poly in (
+        ((0.3, -2.18), (0.6, -2.18), (0.6, -0.9), (0.43, -0.79), (-0.33, -1.59)),
+        ((0.6, -1.6), (3.3, -1.55), (3.3, -0.9), (0.6, -0.9)),
+        ((3.3, -1.55), (5.5, -1.92), (5.5, -0.9), (3.3, -0.9)),
+        ((5.5, -1.92), (9.1, -1.92), (9.3, -1.82), (9.3, -0.9), (5.5, -0.9)),
+        ((9.3, -1.82), (9.95, -1.47), (9.95, 2.13), (9.3, 2.44)),
+        ((7.6, 1.66), (9.3, 1.66), (9.3, 2.44), (9.0, 2.57), (7.6, 2.57)),
+        ((5.5, 1.05), (7.6, 1.32), (7.6, 2.57), (5.5, 2.57)),
+        ((3.4, 0.95), (5.5, 1.05), (5.5, 2.57), (3.4, 1.65)),
+        ((-0.6, 0.9), (3.4, 0.95), (3.4, 1.65), (-0.6, 1.62)),
+    ):
+        K.prism(poly, zd - 0.1, zd)
     K.mat("steel")
-    for v in (-2.1, 2.1):
-        K.beam(P(0, v, zd), P(L, v, zd), 0.1, 0.24)
-        railing(K, [P(0, v, zd), P(L - 0.1, v, zd)], 1.1, 1.25, 0.035)
-    # tip railing leans outwards on light brackets
-    foot = [P(L, v, zd) for v in np.linspace(-2.1, 2.1, 6)]
-    head = [p + q * 0.55 + up * 1.1 for p in foot]
-    for p, h in zip(foot, head):
-        K.beam(p, h, 0.08)
-        K.beam(p - up * 0.6 - q * 0.5, p + q * 0.35 + up * 0.35, 0.08)
-    K.beam(head[0], head[-1], 0.08)
-    K.beam(foot[0] - up * 0.05, foot[-1] - up * 0.05, 0.12, 0.26)
-    for i in range(5):
-        m = (foot[i] + foot[i + 1]) / 2
-        K.beam(head[i], m, 0.055)
-        K.beam(m, head[i + 1], 0.055)
-    for i, k in ((0, 1), (5, 4)):
-        side = foot[i] - q * 0.75 + up * 1.1
-        for h in (0.42, 0.85):
-            K.beam(head[i] + up * h, head[k] + up * h, 0.06)
-            K.beam(head[i] + up * h, side + up * h, 0.06)
-        for p in (head[i], head[k], side):
-            K.beam(p, p + up * 0.85, 0.07)
-    connector(K, P, L, zd)
+    for a, b in (
+        ((0.6, -1.58), (3.3, -1.53)),
+        ((3.3, -1.53), (5.5, -1.9)),
+        ((5.5, -1.9), (9.1, -1.9)),
+        ((9.1, -1.9), (9.97, -1.45)),
+        ((-0.6, 1.6), (3.4, 1.63)),
+        ((3.4, 1.63), (5.5, 2.55)),
+        ((5.5, 2.55), (9.0, 2.55)),
+        ((9.0, 2.55), (9.97, 2.1)),
+        ((5.7, -0.9), (9.3, -0.9)),
+        ((7.6, 1.66), (9.3, 1.66)),
+        ((8.85, 0.4), (9.2, 1.6)),
+        ((7.4, 0.9), (7.6, 1.6)),
+    ):
+        K.beam((*a, zd - 0.02), (*b, zd - 0.02), 0.1, 0.24)
+    # railings in three parts a side: the middle one, between double posts, comes out
+    for part in (
+        ((0.6, -1.58), (3.3, -1.53), (5.5, -1.9), (7.65, -1.9)),
+        ((7.75, -1.9), (8.28, -1.9)),
+        ((8.38, -1.9), (9.1, -1.9), (9.97, -1.43)),
+        ((-0.6, 0.92), (-0.6, 1.6), (3.4, 1.63), (5.5, 2.55), (7.68, 2.55)),
+        ((7.78, 2.55), (8.26, 2.55)),
+        ((8.36, 2.55), (9.0, 2.55), (9.97, 2.1)),
+    ):
+        railing(K, [(*p, zd) for p in part], 1.12, 1.2, 0.03)
+    tip_apron(K, zd)
+    connector(K, zd)
 
 
 def arm_hinge(K):
     """Frame of round tubes that carries the arm on the tower's west side, its three brackets, and the lines
-    across the hinge. Nodes from video f1, f300, f500 and f700; shape, tube sizes and the run of the pipes
-    read off aerial photos of 7 and 13 December 2026 and scaled with the floor levels (0.3 m)."""
+    across the hinge. Heights from video f1 to f700; front node, shape, tube sizes and the run of the pipes
+    from aerial photos of 7 and 13 December 2026 (0.3 m). The rear end lies in shadow in all of them: it
+    keeps the distance to the front node that the video gives."""
     up = V(0, 0, 1)
-    y, low = (-5.65, -1.3, 3.1), (75.4, 73.85, 72.35)
-    top = 83.07
+    y, low = (-2.97, 1.4, 5.8), (75.6, 73.85, 72.35)
+    top = 82.95
     K.mat("black")
     rows = []
-    for x0, x1 in ((-9.0, -8.73), (-7.1, -7.03)):
+    for x0, x1 in ((-9.24, -8.88), (-7.25, -7.18)):
         t = [V(x0 + (x1 - x0) * i / 2, y[i], top) for i in range(3)]
         b = [V(q[0], q[1], h) for q, h in zip(t, low)]
-        mid = V(t[2][0], 2.2, 78.9)  # knee of the hinge post
+        mid = V(t[2][0], 4.9, 78.9)  # knee of the hinge post
         rows.append((t, b, mid))
         tubes = [
             (t[2], t[1], 0.27),
@@ -930,19 +1287,19 @@ def arm_hinge(K):
     ):
         K.tube(p, q, r, 16)
     # hinge post on the tower's side, with three pinned brackets from the north-west post
-    h = V(-7.9, 3.75, 0)
+    h = V(-8.05, 6.45, 0)
     K.mat("black").tube(h + up * 72.0, h + up * 83.7, 0.24, 18)
     for z in (72.9, 78.2, 83.0):
-        for q in ((-8.73, 3.1), (-7.03, 3.1)):
+        for q in ((-8.88, 5.8), (-7.18, 5.8)):
             K.mat("black").beam(h + up * z, V(*q, z), 0.3, 0.3)
     for z in (72.4, 77.75, 83.45):
         K.mat("grey")
-        arm = [(-6.45, 11.2), (-8.35, 4.3), (-8.4, 3.6), (-7.9, 3.2), (-7.4, 3.6), (-6.45, 7.9)]
+        arm = [(-6.45, 11.2), (-8.5, 7.0), (-8.55, 6.3), (-8.05, 5.9), (-7.55, 6.3), (-6.45, 8.6)]
         for o in (-0.27, 0.22):
             K.prism(arm, z + o, z + o + 0.05)
-        for p, q in ((arm[0], arm[1]), (arm[5], arm[4]), ((-6.45, 9.5), (-7.8, 4.6))):
+        for p, q in ((arm[0], arm[1]), (arm[5], arm[4]), ((-6.45, 9.9), (-7.95, 7.3))):
             K.beam((*p, z), (*q, z), 0.05, 0.46)
-        K.beam((-7.45, 4.4, z - 0.02), (-5.9, 5.3, z - 0.02), 0.3, 0.4)
+        K.beam((-7.6, 7.1, z - 0.02), (-5.9, 8.0, z - 0.02), 0.3, 0.4)
         K.mat("steelD")
         for o in (-0.42, 0.29):
             K.tube(h + up * (z + o), h + up * (z + o + 0.13), 0.44, 20)
@@ -956,15 +1313,15 @@ def arm_hinge(K):
     a, e = V(-6.95, 9.2, 78.9), mid + V(0.25, 0.35, 0)
     d = unit(e - a)
     full = np.linalg.norm(e - a)
-    K.mat("black").tube(a, a + d * 3.1, 0.33, 20)
+    K.mat("black").tube(a, a + d * 2.2, 0.33, 20)
     K.mat("tan")
-    for u in (0.25, 0.7, 1.1, 1.65, 2.15, 2.65):
+    for u in (0.2, 0.55, 0.85, 1.2, 1.55, 1.9):
         K.tube(a + d * u, a + d * (u + 0.07), 0.36, 20)
     prof = []
     for i in range(16):
         prof += [(i / 16, 0.15), ((i + 0.5) / 16, 0.23)]
-    K.mat("dark").lathe(a + d * 3.1, a + d * (full - 0.75), [*prof, (1, 0.15)], 16)
-    K.mat("steelD").tube(a + d * (full - 0.75), e, 0.12, 16)
+    K.mat("dark").lathe(a + d * 2.2, a + d * (full - 0.6), [*prof, (1, 0.15)], 16)
+    K.mat("steelD").tube(a + d * (full - 0.6), e, 0.12, 16)
     K.mat("grey").beam(a + V(0.5, 0.15, 0), a, 0.5, 0.6)
     for o in (-0.24, 0.24):
         K.mat("black").beam(e + up * o - d * 0.35, mid + up * o, 0.5, 0.07)
@@ -987,100 +1344,105 @@ def arm_hinge(K):
         flange(c1, c1 - c0, r)
 
     # upper line: insulated in sheet metal on the tower, bellows at the hinge, black along the frame's top
-    xh, xf = -8.55, -9.45  # beside the hinge post, outside the frame
+    xh, xf = -8.7, -9.65  # beside the hinge post, outside the frame
     K.mat("black").tube((-6.9, 7.0, 79.8), (-6.9, 7.0, 80.75), 0.25, 18)
     K.mat("alu").pipe(
-        [(-6.9, 7.0, 80.7), (-6.9, 7.0, 81.75), (-8.3, 4.5, 81.75), (xh, 4.0, 81.2), (xh, 4.0, 81.65)],
+        [(-6.9, 7.0, 80.7), (-6.9, 7.0, 81.75), (-8.4, 7.2, 81.75), (xh, 6.7, 81.2), (xh, 6.7, 81.65)],
         0.28,
         18,
         2,
     )
-    bellows((xh, 4.0, 81.65), (xh, 4.0, 82.35), 0.24)
+    bellows((xh, 6.7, 81.65), (xh, 6.7, 82.35), 0.24)
     K.mat("taupe").pipe(
         [
-            (xh, 4.0, 82.4),
-            (xh, 3.9, 82.9),
-            (xh - 0.4, 3.0, 83.3),
-            (xh - 0.4, 2.7, 84.0),
-            (xf + 0.3, 1.7, 84.05),
+            (xh, 6.7, 82.4),
+            (xh, 6.6, 82.9),
+            (xh - 0.4, 5.7, 83.3),
+            (xh - 0.4, 5.4, 84.0),
+            (xf + 0.3, 4.4, 84.05),
         ],
         0.2,
         18,
         2,
     )
-    K.mat("black").pipe([(xf + 0.3, 1.7, 84.05), (xf + 0.35, -1.0, 83.95), (xf + 0.75, -5.2, 83.7)], 0.24, 18)
+    K.mat("black").pipe([(xf + 0.3, 4.4, 84.05), (xf + 0.35, 1.7, 83.95), (xf + 0.75, -1.5, 83.6)], 0.24, 18)
     # lower line: along the tower, bellows, black across, up the outside of the frame
     K.mat("alu").pipe(
-        [(-6.8, 8.6, 73.6), (-6.9, 7.2, 73.35), (-8.3, 4.5, 73.3), (xh, 4.0, 73.4), (xh, 4.0, 74.35)],
+        [(-6.8, 8.6, 73.6), (-6.95, 7.6, 73.35), (-8.45, 7.25, 73.3), (xh, 6.7, 73.4), (xh, 6.7, 74.35)],
         0.28,
         18,
         2,
     )
-    bellows((xh, 4.0, 74.35), (xh, 4.0, 75.1), 0.24)
-    K.mat("taupe").pipe([(xh, 4.0, 75.15), (xh, 4.0, 75.9), (xf, 2.9, 75.95)], 0.2, 18, 2)
-    K.mat("black").tube((xf, 2.6, 75.95), (xf, 0.6, 75.95), 0.24, 18)
+    bellows((xh, 6.7, 74.35), (xh, 6.7, 75.1), 0.24)
+    K.mat("taupe").pipe([(xh, 6.7, 75.15), (xh, 6.7, 75.9), (xf, 5.6, 75.95)], 0.2, 18, 2)
+    K.mat("black").tube((xf, 5.3, 75.95), (xf, 3.3, 75.95), 0.24, 18)
     K.mat("taupe").pipe(
-        [(xf, 2.9, 75.95), (xf, 0.1, 75.95), (xf, 0.1, 84.1), (xf + 0.4, -0.5, 84.15)], 0.2, 18, 2.4
+        [(xf, 5.6, 75.95), (xf, 2.8, 75.95), (xf, 2.8, 84.1), (xf + 0.4, 2.2, 84.15)], 0.2, 18, 2.4
     )
     for z0, z1 in ((76.7, 77.8), (78.5, 79.9), (80.4, 83.3)):  # insulated lengths of the riser
-        K.mat("black").tube((xf, 0.1, z0), (xf, 0.1, z1), 0.24, 18)
+        K.mat("black").tube((xf, 2.8, z0), (xf, 2.8, z1), 0.24, 18)
     for z in (78.25, 80.15, 83.55):
-        K.mat("grey").box((xf - 0.32, -0.32, z - 0.06), (xf + 0.62, 0.52, z + 0.06))
-        K.mat("steelD").tube((xf, 0.1, z - 0.12), (xf, 0.1, z + 0.12), 0.24, 18)
+        K.mat("grey").box((xf - 0.32, 2.38, z - 0.06), (xf + 0.62, 3.22, z + 0.06))
+        K.mat("steelD").tube((xf, 2.8, z - 0.12), (xf, 2.8, z + 0.12), 0.24, 18)
     # small line with a rotary flange
     xs = xh - 0.55
-    K.mat("black").pipe([(-6.9, 6.1, 73.8), (-6.9, 6.1, 76.1), (xs, 4.5, 76.1)], 0.09, 14, 3)
-    K.mat("taupe").pipe([(xs, 4.6, 76.1), (xs, 3.95, 76.1), (xs, 3.95, 77.0)], 0.08, 14, 2)
-    flange((xs, 3.95, 77.1), up, 0.13)
+    K.mat("black").pipe(
+        [(-6.9, 6.1, 73.8), (-6.9, 6.1, 76.1), (-6.9, 7.8, 76.1), (xs, 7.6, 76.1), (xs, 7.1, 76.1)],
+        0.09,
+        14,
+        3,
+    )
+    K.mat("taupe").pipe([(xs, 7.2, 76.1), (xs, 6.65, 76.1), (xs, 6.65, 77.0)], 0.08, 14, 2)
+    flange((xs, 6.65, 77.1), up, 0.13)
     K.mat("taupe").pipe(
         [
-            (xs, 3.95, 77.1),
-            (xs, 3.95, 77.5),
-            (xf, 3.0, 78.0),
-            (xf, 3.0, 82.2),
-            (xf, 1.6, 82.2),
-            (xf, 1.5, 84.0),
+            (xs, 6.65, 77.1),
+            (xs, 6.65, 77.5),
+            (xf, 5.7, 78.0),
+            (xf, 5.7, 82.2),
+            (xf, 4.3, 82.2),
+            (xf, 4.2, 84.0),
         ],
         0.08,
         14,
         2,
     )
-    K.mat("black").tube((xf, 3.0, 79.0), (xf, 3.0, 81.2), 0.1, 14)
-    K.tube((xf, 2.7, 82.2), (xf, 1.9, 82.2), 0.1, 14)
+    K.mat("black").tube((xf, 5.7, 79.0), (xf, 5.7, 81.2), 0.1, 14)
+    K.tube((xf, 5.4, 82.2), (xf, 4.6, 82.2), 0.1, 14)
     # flexible hoses between two upright plates over the hinge, straight tubes behind them
-    for yp, zp in ((4.25, 85.0), (2.6, 84.7)):
-        for x in (-8.62, -7.98):  # uprights and the bars that hold the hoses between them
+    for yp, zp in ((6.95, 85.0), (5.3, 84.7)):
+        for x in (-8.77, -8.13):  # uprights and the bars that hold the hoses between them
             K.mat("grey").beam((x, yp, zp - 1.25), (x, yp, zp + 1.05), 0.12)
         for i in range(8):
-            K.beam((-8.62, yp, zp + 0.68 - 0.27 * i), (-7.98, yp, zp + 0.68 - 0.27 * i), 0.05)
+            K.beam((-8.77, yp, zp + 0.68 - 0.27 * i), (-8.13, yp, zp + 0.68 - 0.27 * i), 0.05)
     for i in range(8):
         z = 85.75 - 0.27 * i
-        x = -8.55 + 0.5 * (i % 2)
-        K.mat("steel").tube((-6.3, 6.6, z + 0.1), (x, 4.6, z), 0.055, 12)
+        x = -8.7 + 0.5 * (i % 2)
+        K.mat("steel").tube((-6.3, 8.3, z + 0.1), (x, 7.3, z), 0.055, 12)
         K.mat("steelD").pipe(
             [
-                (x, 4.6, z),
-                (x, 4.2, z),
-                (x - 0.05, 3.4, z - 0.12),
-                (x, 2.6, z - 0.2),
-                (x - 0.1, 2.0, z - 0.4),
-                (x - 0.2, 1.2, 83.95),
-                (x - 0.25, -0.6, 83.75),
-                arm_point(-0.5, 1.2 + 0.32 * i, 82.7),
+                (x, 7.3, z),
+                (x, 6.9, z),
+                (x - 0.05, 6.1, z - 0.12),
+                (x, 5.3, z - 0.2),
+                (x - 0.1, 4.7, z - 0.4),
+                (x - 0.2, 3.9, 83.95),
+                (x - 0.25, 1.6, 83.75),
+                arm_point(-0.4, 1.1 + 0.2 * i, 83.4),
             ],
             0.075,
             12,
             4,
         )
-        K.mat("grey").tube((x, 4.4, z), (x, 4.1, z), 0.1, 12)
-        K.tube((x, 2.75, z - 0.2), (x, 2.45, z - 0.2), 0.1, 12)
+        K.mat("grey").tube((x, 7.1, z), (x, 6.8, z), 0.1, 12)
+        K.tube((x, 5.45, z - 0.2), (x, 5.15, z - 0.2), 0.1, 12)
     # bank of thin tubes sagging behind the frame
-    K.mat("steelD").beam((-7.6, 5.4, 79.4), (-7.6, 5.4, 81.4), 0.1, 0.5)
-    K.beam((-7.6, -2.6, 79.0), (-7.6, -2.6, 80.9), 0.1, 0.5)
+    K.mat("steelD").beam((-7.6, 8.1, 79.4), (-7.6, 8.1, 81.4), 0.1, 0.5)
+    K.beam((-7.6, 0.1, 79.0), (-7.6, 0.1, 80.9), 0.1, 0.5)
     for i in range(14):
         z = 81.2 - 0.12 * i
         K.mat("red" if i < 2 else "steel").pipe(
-            [(-7.6, 5.4, z), (-7.65, 3.2, z - 0.22), (-7.65, 0.2, z - 0.35), (-7.6, -2.6, z - 0.4)],
+            [(-7.6, 8.1, z), (-7.65, 5.9, z - 0.22), (-7.65, 2.9, z - 0.35), (-7.6, 0.1, z - 0.4)],
             0.022,
             8,
             20,
@@ -1092,7 +1454,7 @@ def qd_arm(K):
     o = tower_to_world(V(*ARM_O, 0))
     K.frame(o, YAW + ARM_YAW)
     arm_truss(K)
-    K.frame()
+    K.frame(tower_to_world(V(*TIP_O, 0)), YAW + TIP_YAW)
     boom(K)
     K.frame(ORIGIN, YAW)
 
@@ -1754,7 +2116,7 @@ def build():
     # (RGV, 25 Nov; the run through the tower is a guess)
     for x, y, r, zr in ((4.5, 8.95, 0.31, 73.6), (4.3, 9.9, 0.36, 79.0)):
         K.mat("grey").pipe(
-            [(x, y, base - 0.2), (x, y, zr), (-4.4, y, zr), (-4.4, 1.6, zr), (-6.9, 1.6, zr)], r, 14
+            [(x, y, base - 0.2), (x, y, zr), (-4.4, y, zr), (-4.4, 3.6, zr), (-6.9, 3.6, zr)], r, 14
         )
         K.mat("steelD")
         for z in lev[:12]:
