@@ -3470,24 +3470,32 @@ def wall_plates(K, a, b, tops, foot, rake):
     def P(s, z, o):
         return a + d * s + out * o + UP * (z + slope * s)
 
-    K.mat("wallJoint").slab(
-        [P(0, foot, 0.022), P(end(foot), foot, 0.022), P(end(rows[0]), rows[0], 0.022), P(0, rows[0], 0.022)],
-        0.02,
-    )
+    # Dark strips in the joints only. A dark sheet behind all of it shows through the plates from far away,
+    # where the depth buffer cannot tell a few centimetres apart.
+    K.mat("wallJoint")
+    for z in rows:
+        e = end(z)
+        K.slab(
+            [P(0, z - 0.03, 0.022), P(e, z - 0.03, 0.022), P(e, z + 0.02, 0.022), P(0, z + 0.02, 0.022)], 0.02
+        )
     for i, (first, pitch) in enumerate(((0.43, 2.4), (0.43, 2.4), (0.76, 1.19))):
         z1, z0 = rows[i] - 0.012, rows[i + 1] + 0.012
         edges = [0.0, *(s for s in first + pitch * np.arange(30) if 0.2 < s < end(z1) - 0.1)]
         for s, e in zip(edges, [*edges[1:], 1e3]):
             q0, q1 = min(e - 0.018, end(z0)), min(e - 0.018, end(z1))
+            if s:
+                K.mat("wallJoint").slab(
+                    [P(s + o, z, 0.022) for o, z in ((-0.03, z0), (0.03, z0), (0.03, z1), (-0.03, z1))], 0.02
+                )
             K.mat("wallPlate").slab(
-                [P(s + 0.018, z0, 0.042), P(q0, z0, 0.042), P(q1, z1, 0.042), P(s + 0.018, z1, 0.042)], 0.02
+                [P(s + 0.018, z0, 0.07), P(q0, z0, 0.07), P(q1, z1, 0.07), P(s + 0.018, z1, 0.07)], 0.05
             )
             K.mat("steelD")
             for k in range(5 if i < 2 else 0):
                 for z in ((z1 - 0.09, (z0 + z1) / 2, z0 + 0.07), ((z0 + z1) / 2, z0 + 0.07))[i]:
                     x = e - pitch + 0.12 + 0.54 * k if e < 1e3 else s + 0.12 + 0.54 * k
                     if s + 0.05 < x < end(z) - 0.05:
-                        K.tube(P(x, z, 0.04), P(x, z, 0.075), 0.03, 6)
+                        K.tube(P(x, z, 0.068), P(x, z, 0.103), 0.03, 6)
     # the band: smooth noise on a grid, lighter towards the west
     rng = np.random.default_rng(5)
     n, m = max(4, int(rake[1] / 0.42)), 8
@@ -3498,7 +3506,7 @@ def wall_plates(K, a, b, tops, foot, rake):
     for j in range(m + 1):
         z = foot + (rows[3] - 0.01 - foot) * j / m
         for i in range(n + 1):
-            v.append(P(end(z) * i / n, z, 0.034))
+            v.append(P(end(z) * i / n, z, 0.055))
             pale = max(0.0, 1 - v[-1][0] / 15) * (1 if 0 < j < m else 0.4)
             tone.append(min(1.0, 0.05 + 0.6 * noise[j, i] * (1 if 0 < j < m else 0.4) + 0.42 * pale))
     w = n + 1
