@@ -174,7 +174,8 @@ def walls(K, at, u0, u1, z1, holes, t=0.3):
 
 
 # The wall turns at the entrance and ends beside the ramp. The ramp falls from there to the edge of the road.
-# Outline from the same photos, with the last metres fitted to the road of site_plan.py.
+# Outline from the same photos, with the last metres fitted to the roundabout of site_plan.py: the foot of the
+# ramp, from the fifth to the sixth corner, is an edge of ROUNDABOUT there.
 TURN = (456.1, 290.6)
 RAMP = [
     TURN,
@@ -188,7 +189,7 @@ RAMP = [
     (504.8, 290.5),
     RAIL[-1],
 ]
-ROADSIDE = -0.12  # height of the ramp where it meets the road
+ROADSIDE = -0.1  # height of the ramp where it meets the road
 # height of the wall above the pad: 0.09 and 0.16 m measured beside the cooling building; elsewhere five
 # corners gave 0.1 to 0.7 m
 LOW, HIGH = 0.15, 0.35

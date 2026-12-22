@@ -47,7 +47,7 @@ from rasterio.warp import Resampling, reproject
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT + "/scripts/models3")
-from site_plan import FENCE, KERBED, LOT, LOT_GRAVEL, LOT_PONDS, PAD, RAMP, ROAD  # noqa: E402
+from site_plan import FENCE, KERBED, LOT, LOT_GRAVEL, LOT_PONDS, PAD, RAMP, ROAD, ROUNDABOUT  # noqa: E402
 
 CLASSES = ["sea", "beach", "sand", "soil", "scrub", "grass", "mud", "pond", "fill", "foam"]
 SEA, BEACH, SAND, SOIL, SCRUB, GRASS, MUD, POND, FILL, FOAM = range(10)
@@ -154,6 +154,11 @@ class Grid:
 
 def to_mask_dist(m):
     return cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5) * PX
+
+
+def to_road(g):
+    """Distance in metres to the middle of the road; on the roundabout as at the road's edge, 5"""
+    return np.minimum(g.dist(ROAD), to_mask_dist(g.mask(ROUNDABOUT)) + 5)
 
 
 def nearest_fill(a, valid):
@@ -350,7 +355,7 @@ def graded_area(g, s2):
     lum = blur(np.nan_to_num(s2[..., :3].mean(-1)), 3)
     pad = g.mask(PAD)
     m = ((lum > 185) & (g.E < 620) & (g.E > -160) & (g.N < 230)) | pad
-    m &= ~((g.dist(ROAD) < 10) & ~pad)
+    m &= ~((to_road(g) < 10) & ~pad)
 
     def morph(m, op, metres):
         k = int(metres / PX) | 1
@@ -392,7 +397,7 @@ def tidy(lab, d):
 
 def natural_heights(g, dem):
     """The DEM without the highway and the north lot, which the model places 8-17 m away from the DEM's."""
-    m = (g.dist(ROAD) < 32) | (to_mask_dist(g.mask(LOT)) < 24)
+    m = (to_road(g) < 32) | (to_mask_dist(g.mask(LOT)) < 24)
     k = 4
     small = cv2.resize(dem, None, fx=1 / k, fy=1 / k, interpolation=cv2.INTER_AREA)
     ms = cv2.resize(m.astype(np.uint8), (small.shape[1], small.shape[0]), interpolation=cv2.INTER_NEAREST)
@@ -417,7 +422,7 @@ def bake(g, dem, lab, graded):
     z = GROUND_Z + (z + shift - GROUND_Z) * smoothstep(0, 15, d)
     water = np.where(d > 15, water + shift, np.minimum(water + shift, GROUND_Z + 0.02))
     # banks: road shoulder, slab edges without a kerb, and the foot of the north lot
-    rd = g.dist(ROAD)
+    rd = to_road(g)
     dry = ~wet
     bank = np.where(rd < 9.5, 9.0, -0.17 - (rd - 9.5) * 0.09)
     z = np.where(dry, np.maximum(z, np.minimum(bank, -0.17)), z)
@@ -623,7 +628,7 @@ def main():
     lab[(out_to_sea <= 0) & (g.E > toe[:, None])] = BEACH
     graded = graded_area(g, s2)
     pad = g.mask(PAD)
-    rd = g.dist(ROAD)
+    rd = to_road(g)
     lab[(rd < 15) & (out_to_sea < -20)] = SAND
     lab[graded] = FILL
     # seen in the video beside the pad: the west pond, the puddle under the east kerb, wet ground by the fence

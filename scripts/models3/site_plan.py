@@ -39,10 +39,12 @@ KERBED = (1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18)
 RAMP = (6, 7, 8, 9, 10, 11)
 
 # Centre line; the painted wall hides the road in the video. Directions and bends: NOAA aerial of early 2026,
-# fitted to the video on the Pad 2 farm (+-2 m). From x = 121 it runs parallel to the pump farm's tank row,
-# just outside the pavement seen in aerial photos of 7 and 13 December 2026 (+-1.5 m). Beside the painted wall
-# it keeps clear of the wall as traced, up to 2 m further north than measured. The first two points only shape
-# the terrain; the last is where the pavement opens on to the beach in NAIP 2024 (+-15 m).
+# fitted to the video on the Pad 2 farm (+-2 m). From x = 121 to 375 it runs parallel to the pump farm's tank
+# row, just outside the pavement seen in aerial photos of 7 and 13 December 2026 (+-1.5 m). Beside the painted
+# wall it keeps clear of the wall as traced, up to 2 m further north than measured. From x = 375 it bends to
+# the roundabout and on to the beach as in the NOAA aerial and NAIP 2024, which agree within 2 m; both are
+# placed like the air separation plant. The first two points only shape the terrain; the last is where the
+# pavement opens on to the beach (+-3 m).
 ROAD = [
     (-288.2, -108.7),
     (-191.4, 50.8),
@@ -57,9 +59,41 @@ ROAD = [
     (-5.2, 163.2),
     (40, 173.4),
     (121.3, 195),
-    (431.5, 260.4),
-    (650, 306.4),
+    (375, 248.5),
+    (478, 264.1),
+    (560, 281.3),
+    (650, 299),
 ]
+# Roundabout where the ramp of the air separation plant (asu.py) and the gate of the Pad 1 yard (pad1.py) meet
+# the road, measured in the NOAA aerial and an aerial photo of 7 December 2026: centre of the island (0.6 m)
+# and its outer radius (0.1 m), edges of the pavement (about 0.5 m).
+ISLAND, ISLAND_R = (450.4, 259.9), 4.65
+ROUND_SOUTH = [  # from west to east
+    (412, 249.1),
+    (422.8, 248.2),
+    (430.6, 247.3),
+    (436, 246.4),
+    (440.8, 244.9),
+    (446.2, 243.2),
+    (450.1, 242.6),
+    (454, 243.2),
+    (457.9, 245.2),
+    (461.8, 247.6),
+    (465.7, 250.4),
+    (469.6, 253),
+    (475.1, 256),
+    (482, 258.8),
+    (490, 262),
+]
+ROUND_NORTH = [  # from east to west; the ramp begins between the third and the fourth
+    (489, 271.2),
+    (478, 271.2),
+    (465.6, 272.7),
+    (437.1, 266.7),
+    (430.6, 264.6),
+    (422, 260),
+]
+ROUNDABOUT = ROUND_SOUTH + ROUND_NORTH
 FENCE = [(1.6, -104), (13, -119), (25, -137), (37.5, -154), (47, -169), (60, -190)]
 
 

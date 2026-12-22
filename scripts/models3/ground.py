@@ -10,12 +10,14 @@ import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
-from kit import Kit, V, unit
+from kit import COL, Kit, V, unit
 from mount import PIT, YAW
 from production_plan import offset
-from site_plan import FENCE, KERBED, LOT, PAD, ROAD
+from site_plan import FENCE, ISLAND, ISLAND_R, KERBED, LOT, PAD, ROAD, ROUNDABOUT
 
 R_ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+COL.update({"kerbPaint": (0.55, 0.47, 0.31)})  # yellow paint under dust
+SURFACE = -0.1  # top of the road
 TERRAIN = {"sea", "beach", "sand", "soil", "scrub", "grass", "mud", "pond", "fill", "foam"}
 
 
@@ -120,6 +122,119 @@ def moved(x, y):
     return MOVED.get((round(float(x), 1), round(float(y), 1)), (x, y))
 
 
+def paving(K):
+    """Road and roundabout as one sheet; west of the third point highway.py carries the road on along the
+    mapped route. The island is left open."""
+    road = ROAD[2:]  # 10 m wide: aerial photos of 7 and 13 December 2026
+    turn = np.arange(72) * math.tau / 72
+    ring = [(ISLAND[0] + ISLAND_R * math.cos(t), ISLAND[1] + ISLAND_R * math.sin(t)) for t in turn]
+    outlines = [offset(road, -5) + offset(road, 5)[::-1], ROUNDABOUT, ring]
+    ends = np.cumsum([0] + [len(p) for p in outlines]).tolist()
+    points, _, faces, *_, origin = delaunay_2d_cdt(
+        [Vector(p) for outline in outlines for p in outline],
+        [],
+        [list(range(a, b)) for a, b in zip(ends, ends[1:])],
+        1,
+        1e-4,
+    )
+    K.mat("asphalt").add(
+        [(*p, SURFACE) for p in points], [tuple(f) for f, o in zip(faces, origin) if 2 not in o]
+    )
+
+
+def island(K):
+    """Flat paved disc behind a low sloping kerb that lorries can drive over, painted yellow.
+
+    The kerb's height (0.12 m) follows from its shadow on 7 December 2026 (+-0.05 m); its rounding is a guess.
+    Road markings, if any, lay under dust that day and are left out."""
+    n = 72
+    turn = np.arange(n) * math.tau / n
+    kerb = [(0, SURFACE), (0.03, SURFACE + 0.05), (0.12, SURFACE + 0.1), (0.24, SURFACE + 0.12), (0.34, 0.02)]
+    kerb.append((0.35, 0.01))
+    rings = [
+        [
+            (ISLAND[0] + (ISLAND_R - d) * math.cos(t), ISLAND[1] + (ISLAND_R - d) * math.sin(t), z)
+            for t in turn
+        ]
+        for d, z in kerb
+    ]
+    K.mat("kerbPaint").add(
+        [p for ring in rings for p in ring],
+        [
+            (j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i)
+            for j in range(len(kerb) - 1)
+            for i in range(n)
+        ],
+        [0.5] * n * len(kerb),
+    )
+    K.mat("asphalt").add([*rings[-1], (*ISLAND, 0.01)], [(i, (i + 1) % n, n) for i in range(n)])
+
+
+def rounded(corners, r, n=5):
+    """Outline of a plate with round corners (counter-clockwise)"""
+    out = []
+    for a, b, c in zip(corners[-1:] + corners[:-1], corners, corners[1:] + corners[:1]):
+        a, b, c = V(*a), V(*b), V(*c)
+        p, q = unit(a - b), unit(c - b)
+        half = math.acos(p @ q) / 2
+        middle = b + unit(p + q) * r / math.sin(half)
+        start = math.atan2(*(b + p * r / math.tan(half) - middle)[::-1])
+        out += [
+            (middle[0] + r * math.cos(t), middle[1] + r * math.sin(t))
+            for t in start + np.linspace(0, math.pi - 2 * half, n)
+        ]
+    return out
+
+
+# give-way signs: x, y, direction they face, heights over the road of the middle of the triangle and of the
+# plate below. The first, at the ramp, is measured in two photos (0.3 m, 6 degrees), the western one in one
+# photo and by its shadow (0.5 m, 10 degrees). Both have the standard sizes, 36 and 30 inches.
+SIGNS = [(466.8, 273.9, -24, 2.9, 2.06), (433.3, 245.65, 174, 3.8, 2.95)]
+
+
+def give_way(K, x, y, facing, high, low):
+    """Give-way sign over a plate with the three arrows of a roundabout, on a square post. The word on the
+    triangle is too small to read in the photos and is left out."""
+    K.frame((x, y, SURFACE), facing)
+    side = 0.914
+    tip = side / math.sqrt(3)
+    K.mat("steel").box((-0.065, -0.025, -0.6), (-0.015, 0.025, high + tip / 2 - 0.03))
+
+    def plate(outline, z, near, name):
+        K.mat(name).extr([(u, z + v) for u, v in outline[::-1]], near, near + 0.004)
+
+    def triangle(size, r):
+        u, v = side / 2 * size, tip / 2 * size
+        return rounded([(0, -2 * v), (u, v), (-u, v)], r)
+
+    def square(half, r):
+        return rounded([(-half, -half), (half, -half), (half, half), (-half, half)], r)
+
+    for outline, z in ((triangle(1, 0.05), high), (square(0.381, 0.048), low)):
+        plate(outline, z, -0.015, "alu")  # bare from behind
+    plate(triangle(1, 0.05), high, -0.0105, "white")
+    plate(triangle(0.93, 0.045), high, -0.005, "red")
+    plate(triangle(0.5, 0.02), high, 0, "white")
+    plate(square(0.381, 0.048), low, -0.0105, "black")
+    plate(square(0.365, 0.04), low, -0.005, "white")
+    K.mat("black")
+    for k in range(3):  # arrows anticlockwise, as the traffic goes
+        turn = math.tau * k / 3 + np.linspace(0.35, 1.7, 9)
+        arc = [(r * math.cos(t), r * math.sin(t)) for t in turn for r in (0.195, 0.255)]
+        t, end = turn[-1], turn[-1] + 0.5
+        head = [(r * math.cos(t), r * math.sin(t)) for r in (0.15, 0.3)]
+        head.append((0.225 * math.cos(end), 0.225 * math.sin(end)))
+        K.add(
+            [(0.001, u, low + v) for u, v in arc + head],
+            [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(8)] + [(18, 19, 20)],
+        )
+    K.mat("steel")
+    for z in (high - 0.2, high + 0.18, low - 0.29, low + 0.29):
+        K.tube((-0.075, 0, z), (0.008, 0, z), 0.008, 6)
+        K.tube((0, 0, z), (0.006, 0, z), 0.014, 6)
+    K.frame()
+
+
 def build():
     K = Kit("GRP_site")
     up = V(0, 0, 1)
@@ -170,14 +285,10 @@ def build():
         K.mat("concL").tube(p - up * 0.4, p + up * 1.25, 0.13, 10)  # the outer ones stand on the ramp
         if i in (5, 10):
             K.mat("dark").cbox(p + up * 1.25, (0.3, 0.3, 0.3))
-    # road; west of the third point highway.py carries it on along the mapped route
-    road = ROAD[2:]
-    K.mat("asphalt")
-    n = len(road)  # 10 m wide: aerial photos of 7 and 13 December 2026
-    K.add(
-        [(*p, -0.1) for p in offset(road, -5) + offset(road, 5)],
-        [(i, i + 1, i + 1 + n, i + n) for i in range(n - 1)],
-    )
+    paving(K)
+    island(K)
+    for sign in SIGNS:
+        give_way(K, *sign)
     terrain(K, H)
 
     # silt fence, spoil berm, foam patch and north service lot (plan traced from f1/f150/f300)

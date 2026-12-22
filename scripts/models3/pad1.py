@@ -18,6 +18,7 @@ from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
 from kit import COL, Kit, V, unit
+from site_plan import ROUND_SOUTH
 
 COL.update(
     {  # taken from the photos, relative to the slab of Pad 2 in the same picture
@@ -31,6 +32,7 @@ COL.update(
         "rubble": (0.60, 0.59, 0.575),
         "roofP": (0.80, 0.70, 0.60),
         "damp": (0.52, 0.455, 0.39),  # dark moist earth
+        "gateMat": (0.74, 0.65, 0.42),  # yellow plastic under dust
     }
 )
 
@@ -63,8 +65,8 @@ EDGE = [
     (477.5, 124, 4),
     (465, 163, 4),
     (459, 228, 4),
-    (456, 260.3, 2),  # along the road, see site_plan.py
-    (420, 252.7, 2),
+    *((x, y, 2) for x, y in ROUND_SOUTH[8::-1]),  # along the roundabout and the road, see site_plan.py
+    (375, 243.7, 2),
     (260, 219, 2),
     (239, 214.6, 2),
     (239, 111, 2),  # joins the Pad 2 slab
@@ -72,6 +74,7 @@ EDGE = [
     (167.8, 78.9, 20),
     (163.9, -7.4, 20),
 ]
+ROADSIDE = np.transpose([(239, 214.6), (375, 243.7), *ROUND_SOUTH[:9]])  # x and y of the edge of the road
 FENCED = 17  # this many edges, from the first, have a silt fence at the toe
 
 SOUTH_ROAD = [
@@ -487,6 +490,9 @@ MATS = [
     [(365.5, 60), (366.1, 63.5), (374.1, 62), (373.5, 58.5)],
 ]
 
+# mats at the gate that shake the mud off wheels, 3 x 2 of them: middle, direction, length and width of a mat,
+# pitch of its staggered pyramids (aerial photo of 7 December 2026: place 0.3 m, pitch 5 %)
+GATE_MATS = ((448.0, 237.3), 5.0, (3.66, 2.13), (0.147, 0.286))
 # concrete road barriers, 6 m each: the ends of each one
 BARRIERS = [
     ((234.9, 40), (240.4, 38.1)),
@@ -578,7 +584,7 @@ def smooth(t):
 def height(x, y):
     """Yard surface: highest round the tower, level with the Pad 2 slab and the road at their edges."""
     west = smooth((x - 242) / 50)
-    road = smooth((214.6 + (x - 239) * 0.2107 - y) / 30)
+    road = smooth((np.interp(x, *ROADSIDE) - y) / 30)
     south = 0.35 + 0.65 * smooth((y + 60) / 70)  # guess: the filled south half drains to the flat
     z = -0.12 + (YARD + 0.12) * west * road * south
     if x > 250 and y > 110:
@@ -943,6 +949,43 @@ def mats(K):
         K.beam((*p, YARD), (*q, YARD), 0.05, 1.4)
 
 
+def gate_mats(K):
+    """Plastic mats covered with small pyramids; how thick they and how high the pyramids are is a guess."""
+    middle, yaw, (long, wide), (du, dv) = GATE_MATS
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+
+    def at(u, v, up):
+        x, y = middle[0] + c * u - s * v, middle[1] + s * u + c * v
+        return (x, y, height(x, y) + up)
+
+    K.mat("gateMat")
+    nu, nv = round((long - 0.16) / du), round((wide - 0.16) / dv)
+    for u0 in (-long, 0, long):
+        for v0 in (-wide / 2, wide / 2):
+            a, b = long / 2 - 0.01, wide / 2 - 0.01
+            corners = [(u0 - a, v0 - b), (u0 + a, v0 - b), (u0 + a, v0 + b), (u0 - a, v0 + b)]
+            K.hexa([at(u, v, -0.05) for u, v in corners] + [at(u, v, 0.02) for u, v in corners])
+            points, faces = [], []
+            for i in range(2 * nu - 1):
+                for j in range(nv - i % 2):
+                    u, v = u0 + (i - nu + 1) * du / 2, v0 + (j - (nv - 1 - i % 2) / 2) * dv
+                    n = len(points)
+                    points += [
+                        at(u - du / 2, v, 0.02),
+                        at(u, v - dv / 2, 0.02),
+                        at(u + du / 2, v, 0.02),
+                        at(u, v + dv / 2, 0.02),
+                        at(u, v, 0.07),
+                    ]
+                    faces += [
+                        (n, n + 1, n + 4),
+                        (n + 1, n + 2, n + 4),
+                        (n + 2, n + 3, n + 4),
+                        (n + 3, n, n + 4),
+                    ]
+            K.add(points, faces)
+
+
 def panel_wall(K, a, b, high=3.4, base=1.3):
     """Precast panels in two rows that lean on each other."""
     a, b = V(*a), V(*b)
@@ -1113,6 +1156,7 @@ def build():
     trench(K)
     frame(K)
     mats(K)
+    gate_mats(K)
     walls(K)
     visitor_building(K)
     open_terrain()
