@@ -304,6 +304,7 @@ export function makeRunner({ feet, solid }) {
 
   // Is there a way to get this far from a spot, by stepping, ducking, squeezing, vaulting, dropping or climbing a ladder?
   // It looks at one place at a time, the farthest one yet, so in the open it ends soon. cells: every place it got to.
+  // It counts on 0.2 m less than the highest jump, as a way out that you can hardly take is none.
   // wait: rather yield true until the models there are read than make this frame late.
   function* wayOut(spot, far, wait = true, cells = new Set()) {
     const DEEP = 6;
@@ -326,13 +327,13 @@ export function makeRunner({ feet, solid }) {
         if (seen.has(key)) continue;
         seen.add(key);
         const fromX = x - di * CELL, fromZ = z - dk * CELL;   // you rise here, and then go there
-        const to = [STEP, REACH, REACH + 1.1].map(reach => ground(x, z, y + reach, reach + DEEP))
+        const to = [STEP, REACH, REACH + 0.9].map(reach => ground(x, z, y + reach, reach + DEEP))
           .find(h => h > -Infinity && fits(x, Math.max(h, y), z, LOW, SLIM) && (h < y + STEP || fits(fromX, h, fromZ, LOW, SLIM)));
         if (to === undefined) {
-          const side = `${Math.round(2 * fromX)},${Math.round(2 * fromZ)},${Math.round(y)},${di},${dk}`;   // asked once per half metre: it takes long
+          const side = `${Math.round(2 * fromX)},${Math.round(2 * fromZ)},${Math.round(2 * y)},${di},${dk}`;   // asked once per half metre: it takes long
           if (!asked.has(side)) {
             asked.add(side);
-            if (solid.ladder(fromX, y, fromZ, di, dk)) return true;
+            if (solid.ladder(fromX, y, fromZ, di, dk)?.top > y + 1 && fits(fromX, y + 1, fromZ, LOW, SLIM)) add(i, k, y + 1);   // it may lead nowhere, so look on from higher up
             if (wait) yield true;
           }
           if (fits(x, y, z, LOW, SLIM) && ground(x, z, y) > -Infinity) return true;   // a long way down
