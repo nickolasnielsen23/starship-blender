@@ -40,11 +40,8 @@ YAW = 11.9  # south row, storage tanks and racks all share this direction
 # fitted to the video on the Pad 2 farm, turns the whole pump farm by 2 degrees (+-0.4): K.frame(*PLAN).
 PLAN = (-4.82, 0.31, 0), -1.96
 COLOURS = {
-    "tankseam": (0.74, 0.74, 0.73),  # thin weld lines in white paint
     # paint of the storage tanks: sunlit sides in the aerial of 13 December 2026, against the white ones
     "ivory": (0.88, 0.83, 0.77),  # first three
-    "beige": (0.86, 0.79, 0.70),  # next five, and the banded pair
-    "linen": (0.83, 0.74, 0.63),  # next four
     # northern exchanger group, late 2026 aerial photo: sunlit cladding and heater panels against the pad
     "cladding": (0.62, 0.59, 0.54),
     "buffpanel": (0.52, 0.45, 0.37),
@@ -1351,25 +1348,6 @@ def tank_skid(K):
         K.mat("weathered").pipe([(x, -17.3, z), (x, -19.4, z)], 0.14, 10)
 
 
-def tall_tank(K, x, y, r, base, top, colour="white", dome=0.45):
-    """Plain upright tank; top = shoulder, dome = rise of the head as a share of the radius."""
-    rise = r * dome
-    K.mat(colour).lathe(
-        (x, y, base),
-        (x, y, top + rise),
-        [(0, r)]
-        + [
-            ((top - base + rise * math.sin(a)) / (top - base + rise), max(r * math.cos(a), 0.02))
-            for a in np.linspace(0, math.pi / 2, 9)
-        ],
-        44,
-    )
-    K.mat("tankseam")
-    for z in np.arange(top - 0.2, base + 1, -3.0):
-        K.lathe((x, y, z - 0.012), (x, y, z + 0.012), [(0, r + 0.006), (1, r + 0.006)], 44, False)
-    K.mat("concL").box((x - r - 0.5, y - r - 0.5, 0), (x + r + 0.5, y + r + 0.5, base))
-
-
 def twin_tank(K, x, y):
     """One of the two tall white tanks at the west end of the south pump row, in the row frame.
 
@@ -1377,43 +1355,12 @@ def twin_tank(K, x, y):
     late 2026 aerial photos from the north and the east, to about 0.3 m. Guessed: everything on the
     shell below 4 m except the opening in the skirt, and which nozzle is a vent."""
     r = 2.2
-    K.mat("white").lathe(
-        (x, y, PAD),
-        (x, y, 23.2),
-        [(0, r)]
-        + [((z - PAD) / (23.2 - PAD), q) for z, q in ((22.4, r), (22.7, 2.16), (22.9, 2.08), (23.03, 1.96))]
-        + [((23.1 - PAD) / (23.2 - PAD), 1.7), (1, 0.02)],
-        48,
-    )
-    K.mat("tankseam")
-    for z in np.arange(4.4, 22, 3.0):
-        K.lathe((x, y, z - 0.012), (x, y, z + 0.012), [(0, r + 0.006), (1, r + 0.006)], 48, False)
+    tankparts.twin_tank(K, x, y, PAD)
 
     def at(a, d, z):
         return V(x + d * math.cos(math.radians(a)), y + d * math.sin(math.radians(a)), z)
 
-    # light rail round the roof with a gap on the south side
-    turn = np.linspace(284, 624, 25)
-    K.mat("white")
-    for z in (23.55, 24.05):
-        K.pipe([at(a, 1.93, z) for a in turn], 0.022, 8)
-    for a in turn[::3]:
-        K.tube(at(a, 1.93, 23.0), at(a, 1.93, 24.05), 0.02, 8)
-    # bare nozzles: the feed, the big capped one, two small ones, and a white lamp housing
-    K.mat("taupe")
-    n1, n2 = V(x - 0.2, y - 1.1, 0), V(x - 0.5, y + 0.1, 0)
-    for c, w, h, cap in (
-        (n1, 0.33, 23.95, 0.2),
-        (n2, 0.4, 23.85, 0.36),
-        (V(x - 0.2, y + 0.8, 0), 0.24, 23.6, 0.2),
-    ):
-        up = V(0, 0, 1)
-        K.lathe(c + up * 23.05, c + up * h, [(0, w * 1.1), (0.55, w), (0.8, cap * 1.1), (1, cap)], 22)
-    flange(K, n1 + V(0, 0, 23.95), n1 + V(0, 0, 24.1), 0.18, 18)
-    K.lathe(n2 + V(0, 0, 23.83), n2 + V(0, 0, 24.15), [(0, 0.36), (0.1, 0.4), (0.9, 0.4), (1, 0.37)], 22)
-    K.bolts(n2 + V(0, 0, 24.1), (0, 0, 1), 0.32, 12, 0.08)
-    K.mat("steelD").tube(V(x - 1.05, y - 0.1, 23.1), V(x - 1.05, y - 0.1, 23.65), 0.09, 12)
-    K.mat("white").tube(V(x - 1.2, y + 1.05, 23.35), V(x - 0.75, y + 1.2, 23.35), 0.17, 14)
+    n1 = V(x - 0.2, y - 1.1, 0)
     # the pipe: up from the feed nozzle, round over the roof, down the east side, a flat loop at the foot
     e, s, n = x + 2.55, y - 1.05, y + 3.0
     K.mat("taupe")
@@ -1767,27 +1714,16 @@ def vaporisers(K):
             K.beam((*p, z - 0.28), (*q, z - 0.28), 0.12, 0.14)
         K.beam((*corners[0], 0.5), (*corners[1], z - 0.4), 0.09)
         K.beam((*corners[2], 0.5), (*corners[1], z - 0.4), 0.09)
-    tall_tank(K, 70.61, 37.54, 1.67, 0.35, 18.55, dome=0.12)
-    tall_tank(K, 85.5, 36.98, 1.76, 0.35, 15.9)
-    # level marks and a thin line down the road side of the white tank, a conduit box at its east edge
-    x, y, r = 70.61, 37.54, 1.67
-
-    def at(a, d, z):
-        return (x + d * math.cos(math.radians(a)), y + d * math.sin(math.radians(a)), z)
-
-    K.mat("dark")
-    for h in np.arange(3.5, 17.5, 1.42):
-        K.beam(at(62, r + 0.02, h), at(73, r + 0.02, h), 0.04, 0.06)
-    K.mat("steelD").tube(at(66, r + 0.05, 2.2), at(66, r + 0.05, 9.0), 0.04, 10)
-    K.mat("white").beam(at(48, r + 0.05, 2.6), at(48, r + 0.05, 18.3), 0.16, 0.1)
-    for h in (5.5, 9.5, 13.5):
-        K.cbox(at(48, r + 0.07, h), (0.2, 0.2, 0.3))
+    for x, y, w, kind in ((70.61, 37.54, 2.17, "west"), (85.5, 36.98, 2.26, "tan")):
+        K.mat("concL").box((x - w, y - w, 0), (x + w, y + w, 0.35))
+        tankparts.tall_tank(K, x, y, 0.35, kind)
     K.frame((*SOUTH, 0), YAW)  # heights of the shed are absolute, the eastern group stands down on the lane
     shed(K)
     for k in range(6):
         steelwork.vaporiser(K, (171.5 - 3.95 * k, 39.6, 0), w=2.9, d=2.5, h=13.6, foot=2.0, nx=10, braced=4)
     steelwork.vaporiser(K, (174.9, 36.4, 0), w=2.6, d=2.4, h=9.6, foot=2.0, nx=10, braced=0)
-    tall_tank(K, 180.6, 39.9, 1.95, 0.35, 16.2, "ivory")
+    K.mat("concL").box((178.15, 37.45, 0), (183.05, 42.35, 0.35))
+    tankparts.tall_tank(K, 180.6, 39.9, 0.35, "east")
 
 
 def wall_unit(K, x, y, d):
@@ -2579,14 +2515,7 @@ def storage(K):
     # in the gap: a 20 foot container, two upright vessels, a 40 foot unit with three fans and a long cabinet
     container(K, 84.9, -1.85, 5.9, 2.7)
     for x, y in ((86.0, 5.7), (87.0, 7.5)):
-        K.mat("ivory").lathe(
-            (x, y, 0.7), (x, y, 5.1), [(0, 0.05), (0.07, 0.6), (0.9, 0.6), (0.97, 0.4), (1, 0.02)], 24
-        )
-        K.mat("steelD")
-        for i in range(3):
-            q = (x + 0.45 * math.cos(2.1 * i + 0.4), y + 0.45 * math.sin(2.1 * i + 0.4))
-            K.beam((*q, 0), (*q, 1.2), 0.1)
-        K.mat("steel").pipe([(x, y, 5.05), (x, y, 5.35), (x + 0.85, y, 5.35), (x + 0.85, y, 0.6)], 0.05, 10)
+        tankparts.tk_vessel(K, (x, y, 0))
     container(K, 85.1, 11.2, 12.1, 2.9)
     for y in (12.5, 13.9, 15.25):
         K.mat("alu").box((85.65, y - 0.6, 2.9), (86.8, y + 0.6, 3.35))
@@ -2686,9 +2615,7 @@ def east_yard(K):
             K.beam((x, 38.4, 4.95), (x, 39.6, 4.95), 0.1)
     for x, side in WIDE:
         tankparts.wide_tank(K, x, 37.0, AXIS + 1.8 - FLOOR, side, pipe=side < 0)
-    K.mat("white").tank((281.9, 25.1, 2.0), (281.9, 13.4, 2.0), 1.6, 0.5, 32)
-    for y in (15.8, 22.7):
-        K.mat("dark").box((280.7, y - 0.2, 0), (283.1, y + 0.2, 1.1))
+    tankparts.small_tank(K, 281.9, 25.1, 2.0)
     for y in np.arange(-3, 21.6, 1.45):
         if not 7.9 < y < 10.8:
             K.mat("white").tube((247, y, 0), (247, y, 1.35), 0.07, 12)

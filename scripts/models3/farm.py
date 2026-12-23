@@ -10,25 +10,9 @@ import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
+import parts
+import tankparts
 from kit import COL, Kit, V, unit
-
-
-def vtank(K, x, y, top, r, z0=0.9, legs=True, gn=False, m="white"):
-    K.mat(m).tank((x, y, z0), (x, y, top), r, 0.45, 32)
-    K.mat("steelD")
-    for z in np.arange(z0 + 3, top - 2, 3.05):
-        K.lathe((x, y, z - 0.03), (x, y, z + 0.03), [(0, r + 0.015), (1, r + 0.015)], 32, False)
-    if legs:
-        for i in range(4):
-            a = math.pi / 4 + i * math.pi / 2
-            K.mat("concD").beam(
-                (x + r * 0.8 * math.cos(a), y + r * 0.8 * math.sin(a), 0),
-                (x + r * 0.8 * math.cos(a), y + r * 0.8 * math.sin(a), z0 + 1.2),
-                0.3,
-            )
-    K.mat("concL").box((x - r - 0.5, y - r - 0.5, 0), (x + r + 0.5, y + r + 0.5, 0.35))
-    K.mat("steel").tube((x, y, top - 0.1), (x, y, top + 0.35), 0.22, 8)
-    K.pipe([(x + r + 0.18, y, 0.8), (x + r + 0.18, y, top - 1.2), (x + 0.3, y, top + 0.25)], 0.09, 10)
 
 
 def crate(K, c, d, z=0, m="white", yaw=0, ribs=True):
@@ -278,18 +262,6 @@ def valve_skid(K, start, yaw, branches, pitch, end, stack=2.45, first=1.6, valve
     K.frame()
 
 
-def bottle(K, x, y, h, r=0.38):
-    """Slate grey upright gas bottle on a skirt, with a dark top ring, its small valve and tubing."""
-    K.mat("steelD").tank((x, y, GRADE + 0.25), (x, y, GRADE + h), r, 0.7, 20)
-    K.mat("black").tube((x, y, GRADE + h - 0.3), (x, y, GRADE + h - 0.25), r * 1.01, 20)
-    K.mat("steelD").tube((x, y, GRADE), (x, y, GRADE + 0.45), r * 0.8, 14)
-    K.tube((x, y, GRADE), (x, y, GRADE + 0.04), r * 1.05, 14)
-    K.mat("steel").tube((x, y, GRADE + h - 0.05), (x, y, GRADE + h + 0.2), 0.05, 10)
-    K.pipe([(x, y, GRADE + h + 0.15), (x + 0.55, y, GRADE + h + 0.15), (x + 0.55, y, GRADE + 0.4)], 0.025, 8)
-    small_valve(K, (x + 0.55, y, GRADE + 1.1), (0, 0, 1), 0.035, "steelD")
-    K.mat("black").beam((x + 0.62, y, GRADE), (x + 0.62, y, GRADE + 1.5), 0.05)
-
-
 def cabinet(K, x, y, yaw, d, m="black", fittings=False):
     """Control cabinet with a light cap and a door line; fittings = tubing panel on its east side."""
     K.frame((x, y, GRADE), yaw)
@@ -310,60 +282,6 @@ def cabinet(K, x, y, yaw, d, m="black", fittings=False):
     K.frame()
 
 
-def eye_plate(K, c, d, half, h, m="white"):
-    """Lifting lug: upright plate with sloping sides, round head and eye. c = foot, d = along the plate."""
-    c, d = V(*c), unit(V(*d))
-    n = V(-d[1], d[0], 0) * 0.02
-    q = h * 0.42
-    top = c + UP * (h - q)
-    K.mat(m).hexa(
-        [
-            c + n * i + d * j * w + UP * z
-            for z, w in ((-0.12, half), (h - q, q * 1.02))
-            for i, j in ((1, 1), (-1, 1), (-1, -1), (1, -1))
-        ]
-    )
-    K.lathe(top - n * 1.15, top + n * 1.15, [(0, 0.055), (0, q), (1, q), (1, 0.055), (0, 0.055)], 20, False)
-    K.mat("dark").tube(top - n * 0.9, top + n * 0.9, 0.056, 12)
-
-
-def saddle(K, c, a, d, last):
-    """Tank saddle: white web and end plates on a black steel frame.
-
-    One frame carries a whole bank: a cap beam that runs on to the next tank, with one column under the west
-    end of every saddle. Shape from the north saddle of the first tank (7, 13 December and 25 November); the
-    others, and the column at the east end (last), are taken as equal."""
-    low, plinth = TANK_Z - TANK_R, GRADE + 2.0
-    K.mat("white").hexa(
-        [
-            c + a * i * w - d * j * 0.03 + UP * z
-            for z, w in ((plinth, 1.12), (low + 0.75, 1.24))
-            for i, j in ((1, 1), (-1, 1), (-1, -1), (1, -1))
-        ]
-    )
-    for i in (-1, 1):  # end plates, square to the web, leaning out with it
-        foot, head = c + a * i * 1.12 + UP * plinth, c + a * i * 1.27 + UP * (low + 0.85)
-        K.beam(foot, head, 0.42, 0.04, up=a)
-    for i in (-0.55, 0, 0.55):
-        K.beam(c + a * i + UP * plinth, c + a * i + UP * (low + 0.25), 0.04, 0.4)
-    K.beam(c - a * 1.3 + UP * (plinth - 0.025), c + a * 1.3 + UP * (plinth - 0.025), 0.54, 0.05)
-    K.mat("black")
-    z = plinth - 0.35
-    K.ibeam(c - a * (1.5 if last else 2.35) + UP * z, c + a * 1.45 + UP * z, 0.42, 0.6)
-    for i in (1.05, -1.05) if last else (1.05,):
-        q = c + a * i
-        K.mat("black").beam(q + UP * (GRADE + 0.04), q + UP * (z - 0.34), 0.45, 0.45)
-        for s in (-1, 1):  # knee plates and web stiffeners at the column
-            K.beam(q + a * s * 0.2 + UP * (z - 0.72), q + a * s * 0.5 + UP * (z - 0.34), 0.3, 0.05)
-            K.beam(q + a * s * 0.2 + UP * (z - 0.25), q + a * s * 0.2 + UP * (z + 0.25), 0.03, 0.4)
-        K.beam(q - d * 0.45 + UP * (GRADE + 0.025), q + d * 0.45 + UP * (GRADE + 0.025), 1.1, 0.05)
-        for u in (-0.42, 0.42):
-            for v in (-0.34, 0.34):
-                p = q + a * u + d * v
-                K.tube(p + UP * (GRADE + 0.04), p + UP * (GRADE + 0.12), 0.024, 6)
-        K.mat("steelD").beam(q - d * 0.5 + UP * (z - 0.32), q + d * 0.4 + UP * (z - 0.32), 0.95, 0.04)
-
-
 def horizontal_tank(
     K,
     cap,
@@ -379,6 +297,7 @@ def horizontal_tank(
     lugs=(5.65,),
     shades=(),
     last=False,
+    ends=False,
 ):
     """One tank and its header pipe. cap/tee = south/north end of the header, h = height of its axis.
 
@@ -386,18 +305,27 @@ def horizontal_tank(
     south/north = how far the tank runs past those ends; stubs and clamps = distances of the risers
     and of the bolted joints from the tee; saddles = south and north saddle, from the ends;
     wraps = the risers whose tee is wrapped in weathered tape; side = capped nozzle beside the south end;
-    lugs = the pairs of lifting lugs, from the tee; shades = colours of the header between its joints."""
+    lugs = the pairs of lifting lugs, from the tee; shades = colours of the header between its joints;
+    ends = with a cabinet and its pipes under the south end."""
     d = unit(tee - cap)
     a = V(-d[1], d[0], 0)
     p, q = cap - d * south + UP * TANK_Z, tee + d * north + UP * TANK_Z
     long, run = np.linalg.norm(q - p), np.linalg.norm(tee - cap)
-    K.mat("white").tank(p, q, TANK_R, 0.55, 40)
-    for t in np.arange(0.92, long - 0.8, (long - 1.84) / round((long - 1.84) / 2.2)):  # seams of the shell
-        weld(K, p + d * t, d, TANK_R - 0.005, 40)
-    for t in (saddles[0], long - saddles[1]):
-        c = p + d * t
-        c[2] = 0
-        saddle(K, c, a, d, last)
+    bank = "b" if side else "a"
+    spare = (long - tankparts.PIT[bank]) / 2  # the tanks of a bank share one shell; they differ by 0.1 m
+    tankparts.pit_tank(
+        K,
+        p + d * spare,
+        d,
+        TANK_Z - GRADE,
+        bank,
+        [(t if i else long - t) - spare for i, t in enumerate(saddles)],
+        [north + t - spare for t in stubs],
+        [north + t - spare for t in lugs],
+        last,
+        side,
+        ends,
+    )
 
     top = UP * h
     r = 0.34
@@ -433,21 +361,10 @@ def horizontal_tank(
             False,
         )
         flange(K, c + UP * (crown + 0.2), UP, 0.19, m=m)
-        K.mat("white").tube(c + UP * (crown - 0.06), c + UP * (crown + 0.09), 0.3, 20)
     if side:
         c = cap + top + d * 0.3
         K.mat("taupe").tube(c, c + a * 0.52, 0.2, 14)
         K.lathe(c + a * 0.5, c + a * 0.62, [(0, 0.225), (0.5, 0.215), (1, 0.1)], 14)
-    for t in lugs:  # lifting lugs in pairs, one on each side of the header
-        for s in (-0.64, 0.64):
-            c = tee - d * t + a * s + UP * (TANK_Z + math.sqrt(TANK_R**2 - s**2))
-            eye_plate(K, c, d, 0.33, 0.42)
-    if side:  # flanged nozzle near the south head, on bank B only
-        c = cap - d * (south - 2.3) + UP * (crown - 0.05)
-        K.mat("white").tube(c, c + UP * 0.3, 0.09, 16)
-        K.mat("bareF").tube(c + UP * 0.29, c + UP * 0.325, 0.17, 20)
-        K.tube(c + UP * 0.332, c + UP * 0.37, 0.17, 20)
-        K.bolts(c + UP * 0.33, UP, 0.135, 8, 0.065, 0.022)
 
 
 def crown_line(K):
@@ -494,7 +411,7 @@ def crown_line(K):
     )
     K.mat("steel").pipe([c + UP * (crown + 0.42), c - e * 0.5 + UP * (crown + 0.42)], 0.045, 12)
     hand_valve(K, c - e * 0.34 + UP * (crown + 0.42), e, 0.045, "steelD")
-    eye_plate(K, first + s * 0.95 + UP * (crown - 0.03), e, 0.2, 0.3)
+    parts.lifting_lug(K, first + s * 0.95 + UP * (crown - 0.015), e, UP, 1.25, m="tkWhite")
     a = last + e * 0.12 + UP * z
     b = V(29.3, 103.25, 0)
     K.mat("taupeG").pipe([a, a + UP * 1.6, b + UP * (z + 1.6), b + UP * GRADE], 0.06, 14, 2)
@@ -592,6 +509,7 @@ def pit(K):
             lugs=(9.55, 18.85),
             shades=("taupeB" if k % 2 else "taupeG", "taupeG", "taupeG"),
             last=k == 4,
+            ends=k in (0, 2, 4),
         )
     west = tees
     # wide bottom outlet of the first tank with a bolted cover to the west (17, 25 November and 13 December)
@@ -605,7 +523,18 @@ def pit(K):
         stubs = (1.0, 5.0, 10.4, 15.6) if k < 4 else (2.6, 5.2, 10.5, 15.7)
         wraps = stubs[2:] if k < 2 else ()
         horizontal_tank(
-            K, c, t, 7.2, 2.85, stubs, (5.1, 3.2), (0.6 if k < 5 else 1.8,), wraps, True, last=k == 5
+            K,
+            c,
+            t,
+            7.2,
+            2.85,
+            stubs,
+            (5.1, 3.2),
+            (0.6 if k < 5 else 1.8,),
+            wraps,
+            True,
+            last=k == 5,
+            ends=k in (0, 3),
         )
     head_lines(K, caps, tees)
     # north manifolds: bank A drops to the skid between the banks, B1-B3 to a low pipe beside it,
@@ -672,10 +601,8 @@ def pit(K):
         a, b, c = V(*path[0]), V(*path[1]), V(*path[-2]) * 0.55 + V(*path[-1]) * 0.45
         flange(K, a + unit(b - a) * 0.25, b - a, 0.34, 20)
         K.mat("black").beam((*c[:2], GRADE), (*c[:2], RUN_Z - 0.3), 0.3, 0.16)  # pipe shoe
-    bottle(K, 31.7, 100.15, 2.7)
-    bottle(K, 33.75, 91.85, 2.55)
-    bottle(K, 63.2, 102.75, 2.3)
-    bottle(K, 38.85, 108.8, 2.2)
+    for x, y, h in ((31.7, 100.15, 2.7), (33.75, 91.85, 2.55), (63.2, 102.75, 2.3), (38.85, 108.8, 2.2)):
+        tankparts.tk_receiver(K, (x, y, GRADE), k=h / 2.5)
     cabinet(K, 30.0, 97.7, 11, (0.8, 0.7, 1.45))
     cabinet(K, 62.0, 100.1, 11, (0.8, 0.7, 1.45), fittings=True)
     # small lines on posts along the last tank of bank A, and a lamp post
@@ -1554,88 +1481,6 @@ def canopies(K):
     K.frame()
 
 
-def cryo_tank(K, x, y, top, r, shoulder, tall):
-    """Upright tank on four plate legs. Legs and the ports of the north side are read from a ground photo;
-    the rim, the shallow head inside it, lifting lugs and nozzles from the aerials of November and December
-    2026."""
-    z0, z1, rim = shoulder - 0.45 * r, GRADE + 0.15, top - 0.3
-    c = V(x, y, 0)
-
-    def ray(deg):
-        a = math.radians(deg)
-        return V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
-
-    bowl = [(z0 + (shoulder - z0) * (1 - math.cos(a)), r * math.sin(a)) for a in np.linspace(0.05, 1.5708, 9)]
-    fall, inner = top - rim + 0.07, r - 0.05
-    head = [(top - fall * q * q, inner * q) for q in (1, 0.96, 0.88, 0.75, 0.6, 0.45, 0.3, 0.12)]
-    shape = [*bowl, (rim, r), (rim, r - 0.045), (rim - 0.07, r - 0.05), *head]
-    K.mat("white").lathe((x, y, z0), (x, y, top), [((z - z0) / (top - z0), q) for z, q in shape], 40)
-    for z in (shoulder, *np.arange(shoulder + 2.9, rim - 1, 2.95)):
-        K.lathe((x, y, z - 0.02), (x, y, z + 0.02), [(0, r + 0.012), (1, r + 0.012)], 40, False)
-    for k in range(4):
-        n, t = ray(57 + 90 * k)
-        a, b = c + n * (r - 0.24), c + n * (r - 0.02)
-        for w0, w1, lo, hi in (
-            (0.2, 0.2, z1 + 0.04, shoulder - 0.45),
-            (0.2, 0.46, shoulder - 0.45, shoulder + 0.08),
-        ):
-            K.mat("white").hexa(
-                [
-                    p + t * s * w + UP * z
-                    for z, w in ((lo, w0), (hi, w1))
-                    for p, s in ((a, -1), (b, -1), (b, 1), (a, 1))
-                ]
-            )
-        q = c + n * (r - 0.13)
-        K.mat("steelD").beam(q + UP * z1, q + UP * (z1 + 0.04), 0.36, 0.5, up=t)
-        for s in (-1, 1):
-            K.tube(q + t * 0.23 * s + UP * z1, q + t * 0.23 * s + UP * (z1 + 0.12), 0.025, 6)
-
-    def lug(deg, w, h):
-        """Lifting lug: plate against the shell, its round head with the eye above the rim."""
-        n, t = ray(deg)
-        p, up = c + n * (r + 0.035), 0.24
-        K.beam(p + UP * (rim + up - h), p + UP * (rim + up - 0.06), w, 0.07, up=n)
-        K.beam(p - n * 0.02 + UP * (rim - h * 0.6), p - n * 0.02 + UP * (rim - 0.08), w + 0.12, 0.04, up=n)
-        eye, half = p + UP * (rim + up), n * 0.035
-        K.lathe(
-            eye - half, eye + half, [(0, 0.055), (0, w / 2), (1, w / 2), (1, 0.055), (0, 0.055)], 20, False
-        )
-
-    def port(deg, z, q=0.1, out=0.07):
-        n, _ = ray(deg)
-        K.tube(c + n * (r - 0.05) + UP * z, c + n * (r + out) + UP * z, q, 18)
-
-    def nozzle(deg, away, q):
-        n, _ = ray(deg)
-        p = c + n * away + UP * (top - 0.37 * (away / r) ** 2)
-        K.tube(p - UP * 0.05, p + UP * 0.1, q * 0.8, 18)
-        K.tube(p + UP * 0.1, p + UP * 0.15, q, 18)
-
-    K.mat("white")
-    if tall:
-        for deg in (53, 233):
-            lug(deg, 0.32, 1.25)
-            port(deg, rim - 1.25, 0.15)
-        port(294, rim - 1.2, 0.13)
-        port(233, shoulder + 1.28, 0.16)
-        for z in (rim - 1.25, shoulder + 1.28):
-            port(-2, z, 0.07)
-        port(55, shoulder + 1.28, 0.13)
-        nozzle(103, 0.0, 0.17)
-        nozzle(103, 0.82, 0.17)
-    else:
-        for deg in (146, 327):
-            lug(deg, 0.28, 1.15)
-        for z in (rim - 0.45, shoulder + 0.84):
-            port(12, z, 0.1, 0.36)
-            port(12, z, 0.14, 0.05)
-        port(27, rim - 1.15, 0.09)
-        port(27, shoulder + 1.35, 0.09)
-        port(255, rim - 1.45, 0.12)
-        nozzle(103, 0.2, 0.17)
-
-
 def gas_feed(K):
     """Between the main rack and the gas container: valve stand with a cabinet, the upright line at the rack's
     corner, the line on the ground and the one along the container.
@@ -2215,7 +2060,7 @@ def gas_front(K):
         small_valve(K, (u, v, 3.2), UP, 0.026, "steelD")
         K.mat("black").beam((u, v, 2.6), (u, -0.5, 2.6), 0.04)
     K.frame()
-    bottle(K, 14.7, 108.62, 2.65, 0.28)
+    tankparts.tk_receiver(K, (14.7, 108.62, GRADE), k=1.0)
     for k in range(10):  # bollards along the north side
         x, y = 24.25 - 1.1444 * k, 117.87 - 0.2 * k
         g = ground(x, y)
@@ -3544,7 +3389,7 @@ def wall_tanks(K):
     """The two white upright tanks inside the wall's west end: platforms, the vent pipe that joins their tops
     and comes down beside the wall, and the line along their feet. Measured in the aerials of November and
     December 2026; platform details, manway and lifting lugs from a ground photo of 5 November."""
-    r, top, shoulder, base = 1.57, 13.6, 4.1, YARD + 0.12
+    top, base = 13.6, YARD + 0.12
     tanks = V(3.06, 60.48, 0), V(7.72, 61.4, 0)
     d = unit(tanks[1] - tanks[0])
     n = V(-d[1], d[0], 0)  # to the north
@@ -3556,45 +3401,12 @@ def wall_tanks(K):
         GRADE,
         base,
     )
-    for c in tanks:
-        K.mat("white").tank(c + UP * (shoulder - 0.72 * r), c + UP * top, r, 0.6, 40)
-        for z in (shoulder, 6.6, 9.1, 11.75):
-            weld(K, c + UP * z, UP, r, 40)
-        for k in range(4):
-            a = math.radians(57 + 90 * k)
-            e, t = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
-            K.mat("white").beam(
-                c + e * (r - 0.02) + UP * base, c + e * (r - 0.02) + UP * (shoulder + 0.5), 0.14, 0.42, t
-            )
-            K.mat("steelD").cbox(c + e * (r - 0.02) + UP * (base + 0.02), (0.5, 0.5, 0.04))
-            for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-                q = c + e * (r - 0.02) + V(0.2 * i, 0.2 * j, base)
-                K.tube(q, q + UP * 0.11, 0.022, 6)
-        for s in (-1, 1):  # lifting lugs on the shoulder
-            K.mat("white").beam(
-                c + d * s * (r + 0.03) + UP * 11.5, c + d * s * (r + 0.03) + UP * 12.35, 0.26, 0.06, n
-            )
-        flange(K, c - d * 0.75 + n * -0.6 + UP * (top + 0.12), UP, 0.09)
-        K.mat("white").tube(
-            c - d * 0.75 - n * 0.6 + UP * (top - 0.4), c - d * 0.75 - n * 0.6 + UP * (top + 0.1), 0.09, 14
-        )
-        # platform of bar grating round the nozzle, on two brackets
-        z = top + 0.3
-        K.mat("steelD")
-        for s in (-0.95, 0.95):
-            K.beam(c + d * s - n * 0.45 + UP * (z - 0.1), c + d * s + n * 1.35 + UP * (z - 0.1), 0.1, 0.2)
-            K.mat("white").beam(
-                c + d * s * 0.8 + n * 1.3 + UP * 12.1, c + d * s * 0.8 + n * 1.5 + UP * (z - 0.1), 0.12
-            )
-            K.mat("steelD")
-        for t in np.arange(-0.45, 1.36, 0.1):
-            if t > 0.3 or t < -0.3:
-                K.beam(c - d * 0.95 + n * t + UP * z, c + d * 0.95 + n * t + UP * z, 0.02, 0.05)
-            else:
-                for s in (-1, 1):
-                    K.beam(c + d * s * 0.95 + n * t + UP * z, c + d * s * 0.32 + n * t + UP * z, 0.02, 0.05)
-        corners = [(-0.95, 0.2), (-0.95, 1.35), (0.95, 1.35), (0.95, -0.45), (-0.95, -0.45)]
-        K.mat("steel").rail([c + d * s + n * t + UP * z for s, t in corners], 1.1, 0.024, 1.1)
+    for i, c in enumerate(tanks):
+        tankparts.wall_tank(K, c + UP * base, d, unit(-d - n * 0.35) if i == 0 else unit(d - n * 0.6))
+        q = c - d * 0.75 - n * 0.6
+        tankparts.tk_collar(K, q + UP * (top - 0.18), R=0.09)
+        K.mat("white").tube(q + UP * (top - 0.4), q + UP * (top + 0.1), 0.09, 14)
+        flange(K, q + UP * (top + 0.12), UP, 0.09)
         # vent nozzle up to the header
         K.mat("taupe").tube(c + UP * (top - 0.1), c + UP * 15.3, 0.16, 18)
         for h in (0.55, 0.95):
@@ -3611,11 +3423,7 @@ def wall_tanks(K):
         flange(K, foot + UP * z, UP, 0.16, m="taupe")
     c = tanks[0] - d * 0.75 - n * 0.6
     K.mat("taupe").pipe([c + UP * (top + 0.2), c + UP * 14.5, V(foot[0], foot[1] + 0.05, 14.5)], 0.05, 12)
-    # flanged manway low on the west tank, and the bottom line that runs round the east tank to the wall
-    e = unit(-d - n * 0.35)
-    c = tanks[0] + UP * 4.75
-    K.mat("white").tube(c + e * (r - 0.2), c + e * (r + 0.28), 0.36, 24)
-    blind(K, c + e * (r + 0.24), e, 0.36, 20, "white")
+    # bottom line that runs round the east tank to the wall
     z = base + 0.45
     path = [(4.2, 62.2), (9.4, 63.05), (11.4, 63.35), (12.0, 60.6), (12.2, 58.6)]
     K.mat("bareF").pipe(
@@ -3862,13 +3670,13 @@ def farm_ground(K):
 def build():
     K = Kit("GRP_farm")
     grade(K)
-    for x, y, t, r, z in (
-        (31.68, 115.6, 22.6, 1.8, 3.35),
-        (36.96, 116.8, 22.6, 1.8, 3.35),
-        (50.5, 119.95, 17.05, 1.5, 2.93),
-        (55.2, 120.95, 17.05, 1.5, 2.93),
+    for x, y, r, tall in (
+        (31.68, 115.6, 1.8, 1),
+        (36.96, 116.8, 1.8, 1),
+        (50.5, 119.95, 1.5, 0),
+        (55.2, 120.95, 1.5, 0),
     ):
-        cryo_tank(K, x, y, t, r, z, t > 20)
+        tankparts.cryo_tank(K, x, y, GRADE + 0.15, tall)
         K.mat("concL").box((x - r - 0.5, y - r - 0.5, 0), (x + r + 0.5, y + r + 0.5, GRADE + 0.15))
         # drain with a handwheel on the south side
         K.mat("pipeB").pipe([(x, y, 2.8), (x, y, 2.1), (x + 0.2, y - 2.6, 2.1)], 0.14, 10)
