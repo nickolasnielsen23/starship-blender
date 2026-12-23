@@ -448,12 +448,16 @@ class Kit:
             show(me.name, m, me)
         nc = 0
         for build, look, M in s.copies:
-            key = "_".join([build.__name__, *(str(v) for v in look.values())])
-            if key not in LIBRARY:
+            # two files may have parts of the same name, and two looks the same value under different names
+            looks = [f"{k}={v}" for k, v in sorted(look.items())]
+            key = "_".join([build.__module__, build.__name__, *looks])
+            maker, meshes = LIBRARY.get(key, (None, None))
+            if maker is None:
                 K = Kit("PART_" + key)
                 build(K, **look)
-                LIBRARY[key] = K.meshes(key + "_")
-            for m, me in LIBRARY[key]:
+                maker, meshes = LIBRARY[key] = build, K.meshes(key + "_")
+            assert maker is build, f"two different parts share the name {key}"
+            for m, me in meshes:
                 show(f"{s.name[4:]}_{me.name}", m, me).matrix_local = Matrix(M.tolist())
                 nc += len(me.polygons)
         nf = sum(len(me.polygons) for _, me in own)

@@ -438,6 +438,7 @@ function noiseVolume() {
   return t;
 }
 const noiseMap = { value: noiseVolume() };
+const ACROSS = 256;   // meshes side by side in the table of surfaces: one below the other, 30,000 are more than a graphics chip takes
 const NOISE = `
   uniform highp sampler3D uNoise;
   uniform float uOn;
@@ -474,8 +475,9 @@ const NOISE = `
   }`;
 const WEATHER = `
   int row = int(vRow + 0.5);
-  vec4 vS0 = texelFetch(uTable, ivec2(0, row), 0), vS1 = texelFetch(uTable, ivec2(1, row), 0),   // laid out by surfaceValues()
-       vS2 = texelFetch(uTable, ivec2(2, row), 0), vS3 = texelFetch(uTable, ivec2(3, row), 0);
+  ivec2 at = ivec2((row % ${ACROSS}) * 6, row / ${ACROSS});
+  vec4 vS0 = texelFetch(uTable, ivec2(at.x + 0, at.y), 0), vS1 = texelFetch(uTable, ivec2(at.x + 1, at.y), 0),   // laid out by surfaceValues()
+       vS2 = texelFetch(uTable, ivec2(at.x + 2, at.y), 0), vS3 = texelFetch(uTable, ivec2(at.x + 3, at.y), 0);
   float roughN = 0.0, bumpH = 0.0;
   diffuseColor.rgb = vS0.rgb; metalnessFactor = vS0.w; roughnessFactor = vS1.x;
   float kind = vS2.w;   // of concrete.py, 0 for everything it does not cover
@@ -483,7 +485,7 @@ const WEATHER = `
     vec3 up = inverseTransformDirection(normalize(vNormal), viewMatrix), gain; float rough;
     up = vec3(up.x, -up.z, up.y);
     float qx = length(dFdx(vWp)), qy = length(dFdy(vWp)), px = max(max(sqrt(qx * qy), 0.4 * max(qx, qy)), 1e-5);
-    vec2 m = vec2(kind, vS3.w); vec4 a = texelFetch(uTable, ivec2(4, row), 0), b = texelFetch(uTable, ivec2(5, row), 0);
+    vec2 m = vec2(kind, vS3.w); vec4 a = texelFetch(uTable, ivec2(at.x + 4, at.y), 0), b = texelFetch(uTable, ivec2(at.x + 5, at.y), 0);
     if (kind < 1.5) slab(vWp, up, px, m, a, b, gain, rough, bumpH);
     else if (kind < 2.5) wall(vWp, up, px, m, a, b, gain, rough, bumpH);
     else if (kind < 3.5) cover(vWp, up, px, m, a, b, gain, rough, bumpH);
@@ -520,9 +522,11 @@ function prepare(m) {
   allMats.add(m);
   return m;
 }
-// One material for a whole batch: row i of a small float texture holds the surface of mesh i.
+// One material for a whole batch: cell i of a small float texture, 6 texels wide, holds the surface of mesh i.
 function weathered(meshes) {
-  const table = new THREE.DataTexture(new Float32Array(meshes.flatMap(o => surfaceValues(o.material))), 6, meshes.length, THREE.RGBAFormat, THREE.FloatType);
+  const values = new Float32Array(Math.ceil(meshes.length / ACROSS) * ACROSS * 24);
+  meshes.forEach((o, i) => values.set(surfaceValues(o.material), i * 24));
+  const table = new THREE.DataTexture(values, ACROSS * 6, values.length / 24 / ACROSS, THREE.RGBAFormat, THREE.FloatType);
   table.needsUpdate = true;
   const m = prepare(new THREE.MeshStandardMaterial());
   m.onBeforeCompile = sh => {
