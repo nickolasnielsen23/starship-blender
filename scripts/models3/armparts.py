@@ -1057,43 +1057,39 @@ def bogie(K):
 
 @part
 def rail_unit(K):
-    """1.5 m of the rail a vehicle is caught on: box girder with stiffeners and round holes, bearing strip
-    with sunk screws on top, two rubber bumpers on the side of the vehicle (-y), bolted splice at x = 0.75.
-    Origin in its middle, x = along it, top at z = 0.485. Bumpers and holes are a guess."""
+    """1.5 m of the rail a vehicle is caught on: box girder with a smooth bare face to the vehicle (-y), a
+    bearing strip with sunk screws on top, stiffeners, round holes and a bolted splice (x = 0.75) at the
+    back. Origin in its middle, x = along it, top at z = 0.485. Smooth face: ground-level photos of 2026;
+    the back is a guess."""
     K.mat("black")
     rbox(K, (0, 0, 0), (1.496, 0.34, 0.9), 0.004)
-    for z in (-0.455, 0.44):
-        rbox(K, (0, 0, z), (1.498, 0.48, 0.04), 0.005)
-    for s in (-1, 1):
-        for x in (-0.5, 0, 0.5):
-            rbox(K, (x, s * 0.2, -0.008), (0.022, 0.07, 0.86), 0.002)
-        for x in (-0.25, 0.25):
-            torus(K, (x, s * 0.17, -0.16), Y, 0.125, 0.014, 20, 6)
-        rbox(K, (0.75, s * 0.18, -0.02), (0.4, 0.024, 0.66), 0.003)
-        rbox(K, (0.75, s * 0.1, -0.485), (0.4, 0.17, 0.022), 0.003)
+    rbox(K, (0, 0.04, -0.455), (1.498, 0.4, 0.04), 0.005)
+    rbox(K, (0, 0, 0.44), (1.498, 0.48, 0.04), 0.005)
+    for x in (-0.5, 0, 0.5):
+        rbox(K, (x, 0.2, -0.008), (0.022, 0.07, 0.86), 0.002)
+    for x in (-0.25, 0.25):
+        torus(K, (x, 0.17, -0.02), Y, 0.125, 0.014, 20, 6)
+    rbox(K, (0.75, 0.18, -0.02), (0.4, 0.024, 0.66), 0.003)
+    rbox(K, (0.75, 0.05, -0.485), (0.4, 0.27, 0.022), 0.003)
     K.mat("dark")
-    for s in (-1, 1):
-        for x in (-0.25, 0.25):
-            K.tube((x, s * 0.168, -0.16), (x, s * 0.173, -0.16), 0.12, 20)
+    for x in (-0.25, 0.25):
+        K.tube((x, 0.168, -0.02), (x, 0.173, -0.02), 0.12, 20)
     K.mat("zinc")
-    for s in (-1, 1):
-        for x in (0.6, 0.68, 0.82, 0.9):
-            for z in (-0.29, -0.17, -0.05, 0.07, 0.19):
-                turn(K, [(0, 0.026), (0.02, 0.026), (0.024, 0.02)], (x, s * 0.192, z), Y * s, 6)
-            turn(K, [(0, 0.026), (0.02, 0.026), (0.024, 0.02)], (x, s * 0.1, -0.496), -Z, 6)
+    for x in (0.6, 0.68, 0.82, 0.9):
+        for z in (-0.29, -0.17, -0.05, 0.07, 0.19):
+            turn(K, [(0, 0.026), (0.02, 0.026), (0.024, 0.02)], (x, 0.192, z), Y, 6)
+        for y in (-0.03, 0.13):
+            turn(K, [(0, 0.026), (0.02, 0.026), (0.024, 0.02)], (x, y, -0.496), -Z, 6)
     K.mat("steelD")
+    rbox(K, (0, -0.205, -0.01), (1.492, 0.08, 0.85), 0.03)
     rbox(K, (0, 0, 0.472), (1.494, 0.36, 0.026), 0.006)
     K.mat("dark")
     for i in range(6):
-        for s in (-1, 1):
-            K.tube((-0.625 + 0.25 * i, s * 0.14, 0.484), (-0.625 + 0.25 * i, s * 0.14, 0.4865), 0.018, 8)
-    for x in (-0.25, 0.25):
-        K.mat("bareplate")
-        rbox(K, (x, -0.21, 0.2), (0.42, 0.09, 0.2), 0.004)
-        K.mat("rubber")
-        rbox(K, (x, -0.29, 0.2), (0.38, 0.1, 0.15), 0.03)
-        K.mat("zinc")
-        corner_screws(K, (x, -0.255, 0.2), X * 0.195, Z * 0.085, -Y, 0.022)
+        x = -0.625 + 0.25 * i
+        for y in (-0.14, 0.14):
+            K.tube((x, y, 0.484), (x, y, 0.4865), 0.018, 8)
+        for z in (-0.3, 0.3):  # plug welds
+            K.tube((x, -0.244, z), (x, -0.2475, z), 0.018, 8)
 
 
 @part
@@ -1129,8 +1125,8 @@ def rail_damper(K):
 @part
 def tip_ram(K, length=2.3):
     """Cylinder on top of an arm's end that moves the end piece of the rail: barrel between square heads
-    held by eight tie rods, ports, two saddles, a hose loop. x from its back, z = up. The tie rods and what
-    it drives are a guess; its size and place are from aerial photos of December 2026."""
+    held by eight tie rods, two ports with a hard line between them, two saddles. x from its back, z = up.
+    The tie rods and what it drives are a guess; its size and place from aerial photos of December 2026."""
     K.mat("black")
     turn(K, [(0.12, 0.27), (length - 0.16, 0.27)], n=32)
     turn(K, [(0.0, 0.2), (0.0, 0.33), (0.01, 0.34), (0.11, 0.34), (0.12, 0.33), (0.12, 0.27)], n=32)
@@ -1153,10 +1149,11 @@ def tip_ram(K, length=2.3):
     for x in (0.28, length - 0.34):
         K.mat("castG")
         rbox(K, (x, 0, 0.29), (0.12, 0.12, 0.08), 0.008)
-        K.mat("tubing")
-        line(K, [(x, 0, 0.33), (x, 0, 0.42), (x, 0.36, 0.42), (x, 0.36, -0.3)], 0.018, 0.07)
     K.mat("label")
+    x, y = 0.28, length - 0.34
     plate(K, (1.1, -0.2, 0.183), X * 0.12, V(0, 0.68, 0.73) * 0.05, V(0, -0.73, 0.68), 0.004)
+    K.mat("tubing")
+    line(K, [(x, 0, 0.33), (x, 0, 0.42), (y, 0, 0.42), (y, 0, 0.33)], 0.018, 0.07)
 
 
 @part
@@ -1174,30 +1171,3 @@ def tooth_fender(K, h=0.85, w=0.55):
     for i in range(5):
         for s in (-1, 1):
             nut(K, (0.04, s * (w / 2 - 0.03), (i - 2) * (h - 0.12) / 4), X, 0.032, 0.5)
-
-
-@part
-def conduit_drop(K, length=3.0):
-    """Three cable conduits along x that turn down at the end through elbow boxes with covers: clips on two
-    strut brackets, couplings. The surface they are fixed to is y = 0, they run at y = -0.07."""
-    for i in range(3):
-        z = 0.12 * i
-        K.mat("zinc")
-        K.tube((0, -0.07, z), (length - 0.12 * i, -0.07, z), 0.024, 10)
-        turn(K, [(-0.05, 0.03), (0.05, 0.03)], (length * 0.4 + 0.1 * i, -0.07, z), X, 10)
-        x = length - 0.12 * i
-        K.tube((x, -0.07, z - 0.05), (x, -0.07, -0.7), 0.024, 10)
-        turn(K, [(0, 0.034), (0.05, 0.034)], (x, -0.07, z - 0.12), -Z, 6)
-        turn(K, [(0, 0.034), (0.05, 0.034)], (x - 0.12, -0.07, z), -X, 6)
-        K.mat("steel")
-        rbox(K, (x - 0.02, -0.075, z), (0.16, 0.075, 0.075), 0.02)
-        rbox(K, (x, -0.07, z - 0.05), (0.075, 0.07, 0.1), 0.02)
-        K.mat("zinc")
-        for q in (-0.06, 0.03):
-            turn(K, [(0, 0.008), (0.006, 0.008)], (x + q, -0.1125, z), -Y, 6)
-    for x in (length * 0.15, length * 0.65):
-        K.mat("steelD")
-        rbox(K, (x, -0.02, 0.12), (0.045, 0.045, 0.42), 0.003)
-        K.mat("zinc")
-        for i in range(3):
-            torus(K, (x, -0.07, 0.12 * i), X, 0.028, 0.006, 10, 5, -90, 90)

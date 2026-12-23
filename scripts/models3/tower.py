@@ -503,7 +503,7 @@ def catch_rail(K, P):
     for x in (28.0, 29.85):
         K.beam(P(x, 5.56, 31.6), P(x, 6.14, 31.6), 0.05, 0.03)
     for x in (30.4, 30.65):
-        K.tube(P(x, 5.9, 30.6), P(x, 5.9, 30.25), 0.07, 14)
+        K.beam(P(x, 5.75, 30.62), P(x, 5.75, 30.3), 0.17, 0.12)
     K.mat("white").tube(P(30.12, 5.72, 31.66), P(30.6, 5.72, 31.66), 0.16, 18)
 
 
@@ -523,7 +523,6 @@ def deck_plate(K, corners, z, P):
 def arm_walkway(K, P):
     """Way along an arm: two ribbed plates from the pulley platform, grating beside the rail, a plank floor
     with one gap, cross planks at the end, and the odd deck plates between the chords."""
-    up = V(0, 0, 1)
     deck_plate(K, [(8.95, 2.1), (10.3, 4.45), (10.85, 4.1), (9.5, 1.75)], 31.25, P)
     deck_plate(K, [(10.6, 4.25), (12.3, 5.85), (12.75, 5.35), (11.05, 3.75)], 31.2, P)
     K.mat("black")
@@ -551,7 +550,8 @@ def arm_walkway(K, P):
     for i in range(4):
         o = 6.4 + 0.13 * i
         z = 31.04 - 0.01 * i
-        end = [P(26.3, o, z), P(26.7, 6.2 + 0.07 * i, 31.25), P(30.1, 6.2 + 0.07 * i, 31.3)]
+        end = [P(26.3, o, z), P(26.7, 6.2 + 0.07 * i, 31.25), P(30.0, 6.2 + 0.07 * i, 31.3)]
+        end.append(P(30.4 + 0.07 * i, 5.9, 31.3))  # into the block at the arm's end
         K.pipe([P(12.4, o, z), *end], 0.028, 12, 4)
     K.mat("black").beam(P(26.4, 5.9, 31.12), P(26.4, 7.0, 31.12), 0.35, 0.1)
     # small railed platform hung close under the outer chord
@@ -562,9 +562,6 @@ def arm_walkway(K, P):
         K.beam(P(x, 8.83, 29.8), P(x, 8.83, 30.5), 0.06)
         K.beam(P(x, 8.3, 29.8), P(x, 8.3, 30.3), 0.06)
     K.beam(P(21.85, 8.83, 30.47), P(24.1, 8.83, 30.47), 0.05)
-    # red hose end where the pipes reach the planks
-    K.mat("red").pipe([P(12.25, 6.1, 31.35), P(12.5, 6.2, 31.42), P(12.85, 6.25, 31.3)], 0.06, 12)
-    K.mat("steel").tube(P(12.85, 6.25, 31.3), P(12.98, 6.27, 31.27) - up * 0.01, 0.075, 12)
 
 
 BARS = (14.6, 15.3, 16.1, 16.9, 17.5, 18.2, 19.0, 19.7, 20.6, 21.4, 21.9, 22.5, 23.1, 23.7, 24.2, 24.7)
@@ -632,6 +629,12 @@ def arm_trays(K, P, s):
     K.mat("steel")
     for z in np.arange(19.1, 22.7, 0.45):
         K.beam(P(26.62, 5.58, z), P(27.1, 5.58, z), 0.05, 0.05)
+    # boxes the hanging trays, the hoses on the post and the pipes by the pulley platform end in
+    K.mat("steelD")
+    for x in (21.65, 26.45):
+        K.beam(P(x - 0.32, 5.8, 23.75), P(x + 0.32, 5.8, 23.75), 0.34, 0.36)
+    K.beam(P(26.62, 5.58, 19.1), P(27.1, 5.58, 19.1), 0.2, 0.34)
+    K.beam(P(8.72, 2.8, 31.3), P(9.08, 2.4, 31.3), 0.2, 0.26)
     # frame on the chord's end
     K.beam(P(25.6, 8.95, 31.25), P(27.0, 8.95, 31.25), 0.06)
     for x in (25.65, 26.3, 26.95):
@@ -689,8 +692,8 @@ def swing_cylinder(K, s, dz, heading):
         u, v = x - HINGE[0], s * off
         return V(HINGE[0] + c * u - t * v, HINGE[1] + t * u + c * v, z + dz)
 
-    old = V(6.6, -2.9, 29.1 + dz) if s < 0 else V(9.0, 0.45, 29.1 + dz)
-    root = old - unit(arm(12.6, 5.6, 29.3) - old) * 1.05  # its pin on the post's lug
+    # its pin on the post's lug; the north one stands so that the barrel clears the arm's root tube
+    root = V(7.49, -2.34, 29.1 + dz) if s < 0 else V(8.75, -0.47, 29.1 + dz)
     web = arm(12.77, 6.34, 29.3)  # axis of the web post
     d = unit(web - root)
     end = web - d * 0.6
@@ -706,8 +709,10 @@ def swing_cylinder(K, s, dz, heading):
     order = 1 if along @ side > 0 else -1
     block = post + out * 0.44 - up * 1.75
     armparts.post_manifold(K, block, along)
-    for i in range(4):
-        armparts.post_lines(K, block - up * (0.42 + 2.8 * (i + 1)), along, length=2.8)
+    for i in range(3):
+        armparts.post_lines(K, block - up * (0.42 + 2.6 * (i + 1)), along, length=2.6)
+    foot = block + out * 0.06 - up * 8.35  # closed box they end in, above the root tubes
+    K.mat("steelD").beam(foot - along * 0.31, foot + along * 0.31, 0.13, 0.3)
     head = unit(np.cross(d, np.cross(up, d)))
     for i in range(4):
         a = root - d * 0.1 + side * (-0.42 + 0.145 * i) - head * 0.74
