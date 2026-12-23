@@ -214,7 +214,7 @@ def loading_yard(K):
     south += [(339.0, 16.7), (340.1, 28.1), (341.5, 33.2)]
     pit = [(327.9, 33.7), (326.9, 42.4), (324.5, 49.1)]  # the concrete ends at an excavation, left out here
     north = [(321.5, 57.5), (289, 58.5)]
-    K.mat("pad").prism([*south, pit[0], (289, 33.7)], -3, SLAB)
+    K.mat("padN").prism([*south, pit[0], (289, 33.7)], -3, SLAB)
     K.prism([(289, 33.7), *pit, *north], -3, SLAB)
     K.box((284.2, -18.6, -3), (289, 2, SLAB))
     low = -LIFT - 0.06
@@ -225,7 +225,7 @@ def loading_yard(K):
         K.mat("fill")
         for a, b, c, d in zip(south, south[1:], foot, foot[1:]):
             K.prism([a, c, d, b], -3, [SLAB - 0.04, low, low, SLAB - 0.04])
-        K.mat("pad")
+        K.mat("padN")
         for a, b in zip(north, north[1:]):
             out = [(a[0] + 2, a[1] + 7), (b[0] + 1, b[1] + 7)]
             K.prism([a, *out, b], -3, [SLAB, low + 0.08, low + 0.08, SLAB])
@@ -816,7 +816,7 @@ def road_bay(K):
     """Lane and lay-by between the rack and the road wall, with the low wall, a lamp and the crossing.
 
     All lines are measured in the photo of 13 December from the north."""
-    K.mat("pad").box((98.7, 45.4, -1.5), (128, 64.2, LANE + 0.09))
+    K.mat("padF").box((98.7, 45.4, -1.5), (128, 64.2, LANE + 0.09))
     K.prism([(98.8, 46.1), (99.9, 46.1), (98.8, 62.0)], -1.5, FLOOR - 0.005)
     K.box((128, 58.9, -1.5), (289, 64.2, LANE))
     K.box((128, 45.4, -1.5), (152, 58.9, LANE - 0.005))  # rackfield.py's lane goes on from here

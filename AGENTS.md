@@ -45,7 +45,8 @@ built scene only when the hash of the whole commit matches. It proves what chang
 - Build lot: `buildlot.py` holds the streets, plots, paint and equipment in the lot's own grid (`site(e, n)` in `production_plan.py`);
   `props.py` draws the vehicles and stands; `buildyard.py` has the fixed buildings and tanks; `shore.py` the verge, lagoon and mudflats.
 - Surfaces: `kit.py` has the base colours (`COL`), `materials.py` has everything else (metal, roughness, weathering,
-  daylight). Blender and the viewer both read it, so tune looks there. The only images are the ones
+  daylight). Blender and the viewer both read it, so tune looks there. `concrete.py` has the joints, tie holes,
+  stains and pores of slabs and walls: one formula that becomes Blender nodes and GLSL. The only images are the ones
   `textures.py` draws by code for the production site (panes, seams, slab joints).
 - Sky: `sky.py` has the clouds; `viewer/index.html` repeats its formula in GLSL, so change both together.
 - Walking: `viewer/walk.js` stands on and collides with the drawn meshes, so models need no extra data. Plant materials you walk through are in its `SOFT` list.

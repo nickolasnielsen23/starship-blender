@@ -377,24 +377,39 @@ scene.environmentIntensity = L.fill;
 // Weathering: noise at the world position in Blender metres. The formula and its numbers come from scripts/models3/materials.py.
 const M = meta.materials, varyOn = { value: 1 };
 // The noise is a small tiling volume made here: far cheaper than hashing per pixel, and its mipmaps fade detail to the mean
-// before it can shimmer in the distance. 64 texels hold 16 cells of one octave plus 32 cells of the next.
+// before it can shimmer in the distance. 64 texels hold 16 cells of one octave plus 32 cells of the next. Red, green and alpha are
+// three independent noises; blue is the distance to the nearest of 16^3 scattered dots, in cells, for pores and drops.
 function noiseVolume() {
-  const N = 64, sum = new Float32Array(N ** 3); let seed = 1;
-  for (const [cells, amp] of [[16, 2 / 3], [32, 1 / 3]]) {
-    const v = Float32Array.from({ length: cells ** 3 }, () => (seed = seed * 16807 % 2147483647) / 2147483647);
-    const at = Array.from({ length: N }, (_, i) => {   // per texel: the two cells around it and the smoothed weight
-      const x = i * cells / N, f = x % 1; return [Math.floor(x), (Math.floor(x) + 1) % cells, f * f * (3 - 2 * f)];
-    });
-    let k = 0;
-    for (const [z0, z1, fz] of at) for (const [y0, y1, fy] of at) {
-      const a = (z0 * cells + y0) * cells, b = (z0 * cells + y1) * cells, c = (z1 * cells + y0) * cells, d = (z1 * cells + y1) * cells;
-      const col = x => (v[a + x] * (1 - fy) + v[b + x] * fy) * (1 - fz) + (v[c + x] * (1 - fy) + v[d + x] * fy) * fz;
-      const row = Array.from({ length: cells }, (_, x) => col(x));
-      for (const [x0, x1, fx] of at) sum[k++] += amp * (row[x0] * (1 - fx) + row[x1] * fx);
+  const N = 64, data = new Uint8Array(4 * N ** 3); let seed = 1;
+  const random = n => Float32Array.from({ length: n }, () => (seed = seed * 16807 % 2147483647) / 2147483647);
+  for (const channel of [0, 1, 3]) {
+    const sum = new Float32Array(N ** 3);
+    for (const [cells, amp] of [[16, 2 / 3], [32, 1 / 3]]) {
+      const v = random(cells ** 3);
+      const at = Array.from({ length: N }, (_, i) => {   // per texel: the two cells around it and the smoothed weight
+        const x = i * cells / N, f = x % 1; return [Math.floor(x), (Math.floor(x) + 1) % cells, f * f * (3 - 2 * f)];
+      });
+      let k = 0;
+      for (const [z0, z1, fz] of at) for (const [y0, y1, fy] of at) {
+        const a = (z0 * cells + y0) * cells, b = (z0 * cells + y1) * cells, c = (z1 * cells + y0) * cells, d = (z1 * cells + y1) * cells;
+        const col = x => (v[a + x] * (1 - fy) + v[b + x] * fy) * (1 - fz) + (v[c + x] * (1 - fy) + v[d + x] * fy) * fz;
+        const row = Array.from({ length: cells }, (_, x) => col(x));
+        for (const [x0, x1, fx] of at) sum[k++] += amp * (row[x0] * (1 - fx) + row[x1] * fx);
+      }
+    }
+    sum.forEach((x, i) => { data[4 * i + channel] = x * 255; });
+  }
+  const C = 16, dot = random(3 * C ** 3), near = new Float32Array(N ** 3).fill(1);   // squared distances
+  for (let c = 0; c < C ** 3; c++) {   // each dot only reaches the texels less than one cell away
+    const p = [c % C, Math.floor(c / C) % C, Math.floor(c / C / C)].map((i, k) => (i + dot[3 * c + k]) * N / C), lo = p.map(x => Math.ceil(x - 4));
+    for (let z = lo[2]; z < p[2] + 4; z++) for (let y = lo[1]; y < p[1] + 4; y++) for (let x = lo[0]; x < p[0] + 4; x++) {
+      const i = ((z + N) % N * N + (y + N) % N) * N + (x + N) % N, d = ((x - p[0]) ** 2 + (y - p[1]) ** 2 + (z - p[2]) ** 2) / 16;
+      if (d < near[i]) near[i] = d;
     }
   }
-  const t = new THREE.Data3DTexture(Uint8Array.from(sum, x => x * 255), N, N, N);
-  t.format = THREE.RedFormat; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  near.forEach((d, i) => { data[4 * i + 2] = Math.sqrt(d) * 255; });
+  const t = new THREE.Data3DTexture(data, N, N, N);
+  t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
 }
@@ -420,14 +435,33 @@ const NOISE = `
   float noise4(vec3 p) {   // four octaves
     p = TURN * p / 16.0;
     return clamp(3.2 * (texture(uNoise, p).r + 0.25 * texture(uNoise, p * 4.13 + 0.37).r - 0.625), -1.0, 1.0);
+  }
+  // For concrete.py: three noises (x, y, w) and the distance to the nearest dot (z). px: size of a pixel in cells
+  vec4 grain(vec3 p, float px) {
+    vec4 t = textureLod(uNoise, TURN * p / 16.0, log2(px * 4.0) - 0.4);
+    return vec4(clamp(4.0 * (t.xy - 0.5), -1.0, 1.0), t.z, clamp(4.0 * (t.w - 0.5), -1.0, 1.0));
+  }
+  ${M.concrete}
+  // Tilts the normal along the slope of a height in metres
+  vec3 bumped(vec3 n, vec3 p, float h) {
+    vec3 sx = dFdx(p), sy = dFdy(p), a = cross(sy, n), b = cross(n, sx); float det = dot(sx, a);
+    return normalize(abs(det) * n - sign(det) * (dFdx(h) * a + dFdy(h) * b));
   }`;
 const WEATHER = `
   int row = int(vRow + 0.5);
   vec4 vS0 = texelFetch(uTable, ivec2(0, row), 0), vS1 = texelFetch(uTable, ivec2(1, row), 0),   // laid out by surfaceValues()
        vS2 = texelFetch(uTable, ivec2(2, row), 0), vS3 = texelFetch(uTable, ivec2(3, row), 0);
-  float roughN = 0.0;
+  float roughN = 0.0, bumpH = 0.0;
   diffuseColor.rgb = vS0.rgb; metalnessFactor = vS0.w; roughnessFactor = vS1.x;
-  if (uOn > 0.5) {
+  if (uOn > 0.5 && vS2.w > 0.5) {   // cast concrete
+    vec3 up = inverseTransformDirection(normalize(vNormal), viewMatrix), gain; float rough;
+    float px = max(max(length(dFdx(vWp)), length(dFdy(vWp))), 1e-5);
+    vec4 a = texelFetch(uTable, ivec2(4, row), 0), b = texelFetch(uTable, ivec2(5, row), 0);
+    if (vS2.w < 1.5) slab(vWp, vec3(up.x, -up.z, up.y), px, vec2(vS2.w, vS3.w), a, b, gain, rough, bumpH);
+    else wall(vWp, vec3(up.x, -up.z, up.y), px, vec2(vS2.w, vS3.w), a, b, gain, rough, bumpH);
+    diffuseColor.rgb *= gain * (1.0 + uPart.x * (vTone * 2.0 - 1.0)) * (1.0 + uPart.y * (fract(vTone * 37.0) * 2.0 - 1.0) * vec3(1, 0, -1));
+    roughnessFactor = clamp(roughnessFactor + rough, 0.03, 1.0);
+  } else if (uOn > 0.5) {
     float n = noise4(vWp / uSize); roughN = n;
     diffuseColor.rgb *= 1.0 + uVary * n;
     if (uStreak > 0.0) {
@@ -445,7 +479,7 @@ const WEATHER = `
   }`;
 const surfaceValues = (m, s = M.surfaces[m.name]) => [
   ...m.color.toArray(), m.metalness, m.roughness, s.size, s.rough_vary, s.streak,
-  s.ring_vary, ...s.part, 0, ...s.vary, 0];
+  s.ring_vary, ...s.part, s.cast?.[0] ?? 0, ...s.vary, s.cast?.[1] ?? 0, ...(s.cast?.slice(2) ?? Array(8).fill(0))];
 const allMats = new Set();
 function prepare(m) {
   m.side = THREE.DoubleSide;
@@ -457,7 +491,7 @@ function prepare(m) {
 }
 // One material for a whole batch: row i of a small float texture holds the surface of mesh i.
 function weathered(meshes) {
-  const table = new THREE.DataTexture(new Float32Array(meshes.flatMap(o => surfaceValues(o.material))), 4, meshes.length, THREE.RGBAFormat, THREE.FloatType);
+  const table = new THREE.DataTexture(new Float32Array(meshes.flatMap(o => surfaceValues(o.material))), 6, meshes.length, THREE.RGBAFormat, THREE.FloatType);
   table.needsUpdate = true;
   const m = prepare(new THREE.MeshStandardMaterial());
   m.onBeforeCompile = sh => {
@@ -469,7 +503,8 @@ function weathered(meshes) {
       vec4 wp = modelMatrix * batchingMatrix * vec4(transformed, 1.0); vWp = vec3(wp.x, -wp.z, wp.y); vTone = _tone;
       vRow = float(getIndirectIndex(gl_DrawID));`);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + NOISE)
-      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + WEATHER);
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + WEATHER)
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  if (bumpH != 0.0) normal = bumped(normal, -vViewPosition, bumpH);");
   };
   m.customProgramCacheKey = () => "weather";
   return m;

@@ -12,9 +12,13 @@ Both evaluate the same formula with different noise functions: the same statisti
     colour    = base (1 + vary n) (1 - streak stain) (1 + part[0] t)
                 (1 + part[1] u (1, 0, -1)) (1 + ring_vary ring)
     roughness = rough + rough_vary (n + ring)
+Cast concrete has more to it: concrete.py replaces n and stain by its own formula, which both programs share.
 The surface numbers are guesses, compared by eye with the video."""
 
 import bpy
+
+import concrete
+from concrete import SLAB, WALL, cast
 
 
 def surf(
@@ -26,9 +30,12 @@ def surf(
     streak=0.0,
     part=(0.04, 0.0),
     ring_vary=0.0,
+    cast=None,
 ):
     return dict(locals())
 
+
+FORM = (1.343, 4.88)  # width and height of the big wall forms, metres
 
 SURF = {
     # booster skin: bare steel. The video shows it frosted up to z = 60; left off on purpose
@@ -62,13 +69,20 @@ SURF = {
     # concrete and paving
     "conc": surf(0.90, 5, (0.10, 0.11, 0.13), 0.05, streak=0.24, part=(0.13, 0.03)),
     # the farm's blast wall: concrete, grey steel plates, and a stained band painted by vertex tones
-    "wallC": surf(0.90, 3, (0.07, 0.07, 0.075), 0.05, streak=0.03, part=(0.05, 0.008)),
+    "wallC": surf(0.90, part=(0.05, 0.008), cast=cast(WALL, 0, FORM, top=9.7, joints=0)),
     "wallPlate": surf(0.60, 3, (0.04, 0.04, 0.05), 0.08, streak=0.05, part=(0.07, 0.008)),
     "wallBand": surf(0.88, 1.2, (0.09, 0.09, 0.09), 0.05, streak=0.10, part=(0.30, 0.0)),
     "tan": surf(0.90, 5, (0.10, 0.12, 0.14), 0.05, streak=0.24, part=(0.13, 0.03)),
     "concD": surf(0.92, 5, (0.13, 0.14, 0.15), 0.05, streak=0.20, part=(0.08, 0.03)),
     "concL": surf(0.88, 5, (0.08, 0.09, 0.11), 0.05, streak=0.18, part=(0.10, 0.04)),
-    "pad": surf(0.92, 14, (0.24, 0.24, 0.26), 0.05, part=(0, 0)),
+    # slabs of Pad 2, the pump farm and Pad 1: the same concrete, joints along the trench or the pumps
+    "pad": surf(0.92, part=(0, 0), cast=cast(SLAB, -9.25, shift=(1.5, -13.2))),
+    "padF": surf(0.92, part=(0, 0), cast=cast(SLAB, 11.9)),
+    "padN": surf(0.92, part=(0, 0), cast=cast(SLAB, -12.0)),
+    # cast walls: the pump farm's blast wall, the basin at the front corner, the kerb round Pad 2
+    "wallF": surf(0.90, part=(0.05, 0.008), cast=cast(WALL, 0, FORM, top=8.3)),
+    "wallB": surf(0.90, part=(0.05, 0.008), cast=cast(WALL, 0, (1.2, 3.8), (0, -1.45), -0.6, 0.05)),
+    "kerbC": surf(0.90, part=(0.06, 0.008), cast=cast(WALL, 0, (1.22, 4.0), (0, -1.4), -1.2, 0.27)),
     "slabT": surf(0.90, 4, (0.14, 0.14, 0.14), 0.05, part=(0.72, -0.06)),
     "slabRust": surf(0.93, 2.5, (0.20, 0.22, 0.24), 0.05, part=(0.30, 0.05)),
     "asphalt": surf(0.90, 12, (0.14, 0.13, 0.12), 0.06, part=(0, 0)),
@@ -137,11 +151,12 @@ def linear(rgb):
 
 def web(names):
     """What the viewer's shader needs and glTF cannot carry."""
-    keys = ("size", "vary", "rough_vary", "streak", "part", "ring_vary")
+    keys = ("size", "vary", "rough_vary", "streak", "part", "ring_vary", "cast")
     return {
         "surfaces": {n: {k: SURF.get(n, DEFAULT)[k] for k in keys} for n in names},
         "streak": STREAK,
         "rings": RINGS,
+        "concrete": concrete.glsl(),
     }
 
 
@@ -192,8 +207,16 @@ def build(name, col):
     geo = nt.nodes.new("ShaderNodeNewGeometry")
     pos = geo.outputs["Position"]
     x, y, z = node("SeparateXYZ", pos).node.outputs
-    n = rough_n = noise([s["size"]] * 3, 3.0)
     gains = []
+    if s["cast"]:
+        *rgb, rough_n, height = concrete.nodes(node, math, pos, geo.outputs["Normal"], s["cast"])
+        colour, rough = node("CombineXYZ", *rgb), math("ADD", rough_n, s["rough"], clamp=True)
+        bump = node("Bump", 1.0, 1.0)
+        nt.links.new(height, bump.node.inputs["Height"])
+        nt.links.new(bump, bsdf.inputs["Normal"])
+    else:
+        n = rough_n = noise([s["size"]] * 3, 3.0)
+        colour = node("VectorMath", s["vary"], n, (1, 1, 1), operation="MULTIPLY_ADD")
     if s["streak"]:
         up = node("SeparateXYZ", geo.outputs["Normal"]).node.outputs["Z"]
         stain = node("MapRange", noise(STREAK, 1.0), 0.15, 0.7, 0.0, 1.0, interpolation_type="SMOOTHSTEP")
@@ -211,13 +234,12 @@ def build(name, col):
         k0, k1 = s["part"]
         gains.append(math("MULTIPLY_ADD", tone, 2 * k0, 1.0 - k0))
         gains.append(node("VectorMath", (k1, 0, -k1), warm, (1, 1, 1), operation="MULTIPLY_ADD"))
-    colour = node("VectorMath", s["vary"], n, (1, 1, 1), operation="MULTIPLY_ADD")
+    if not s["cast"]:
+        rough = math("MULTIPLY_ADD", rough_n, s["rough_vary"], s["rough"], clamp=True)
     for g in [base, *gains]:
         colour = node("VectorMath", colour, g, operation="MULTIPLY")
     nt.links.new(colour, bsdf.inputs["Base Color"])
-    nt.links.new(
-        math("MULTIPLY_ADD", rough_n, s["rough_vary"], s["rough"], clamp=True), bsdf.inputs["Roughness"]
-    )
+    nt.links.new(rough, bsdf.inputs["Roughness"])
     return ma
 
 

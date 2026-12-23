@@ -256,14 +256,8 @@ def build():
     for a, b in [(PAD[i], PAD[i + 1]) for i in KERBED]:  # retaining kerb with precast joints
         a, b = V(*a, 0), V(*b, 0)
         a, b = V(*moved(*a[:2]), 0), V(*moved(*b[:2]), 0)
-        L = np.linalg.norm(b - a)
-        d = unit(b - a)
-        K.mat("concL").beam(a - up * 0.75, b - up * 0.75, 0.6, 1.5)
-        K.beam(a + up * 0.12, b + up * 0.12, 0.35, 0.3)
-        o = V(d[1], -d[0], 0) * 0.31
-        K.mat("concD")
-        for t in np.arange(1.5, L, 3):
-            K.beam(a + d * t + o - up * 1.5, a + d * t + o, 0.06)
+        K.mat("kerbC").wall(a, b, 0.6, 1.5, 0.02)
+        K.wall(a + up * 0.27, b + up * 0.27, 0.35, 0.3, 0.02)
     # ramp through the kerb, between the walls of the storm basin (apron.py) and down under its water
     lip = [
         (-18.9, -61.4),
@@ -291,25 +285,7 @@ def build():
         give_way(K, *sign)
     terrain(K, H)
 
-    # silt fence, spoil berm, foam patch and north service lot (plan traced from f1/f150/f300)
-    def blob(m, c, r, z, n=28, seed=0, sq=(1, 1), yaw=0):
-        g = np.random.default_rng(seed)
-        ph = g.random(4) * 6.28
-        cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
-        P = []
-        for i in range(n):
-            a = 2 * math.pi * i / n
-            q = r * (
-                1
-                + 0.22 * math.sin(2 * a + ph[0])
-                + 0.14 * math.sin(3 * a + ph[1])
-                + 0.08 * math.sin(5 * a + ph[2])
-            )
-            x, y = q * math.cos(a) * sq[0], q * math.sin(a) * sq[1]
-            P.append((c[0] + x * cy - y * sy, c[1] + x * sy + y * cy, z))
-        K.mat(m).add(P + [(*c, z)], [(i, (i + 1) % n, n) for i in range(n)])
-
-    blob("foam", (-22, -24), 9.5, 0.005, seed=5, sq=(0.8, 1.5), yaw=-25)
+    # silt fence, spoil berm and north service lot (plan traced from f1/f150/f300)
     K.mat("black")
     for a, b in zip(FENCE, FENCE[1:]):
         K.beam((*a, -1), (*b, -1), 0.05, 0.9)

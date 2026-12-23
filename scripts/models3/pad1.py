@@ -350,7 +350,7 @@ LOTS = [
     ("damp", [(330.5, 15), (345.5, 16), (353.5, 7), (349.5, 0), (335.5, 1), (329.5, 6)]),
     ("damp", [(327.5, 91), (334, 124), (343.5, 121), (345.5, 103), (335.5, 87)]),
     ("caliche", PALE_FILL),
-    ("pad", PAVING),
+    ("padN", PAVING),
     ("damp", [(242, 55.2), (265.7, 52.7), (261.9, 35.4), (238.8, 39)]),
     ("gravelB", [(180.6, 48.7), (203.3, 45.2), (205.8, 59.3)]),
     ("gravelB", GRAVEL_ROAD),
@@ -358,10 +358,10 @@ LOTS = [
     ("gravelB", CAR_PARK),
     ("gravelB", [(376.7, 101), (384, 95), (384, 75), (379, 74.5), (377.5, 85)]),
     ("gravelB", [(318.4, 57.1), (318.7, 52.6), (329.5, 53.4), (329.8, 56.2)]),  # in front of the winch house
-    ("pad", PIPE_STORE),
-    ("pad", NORTH_LOT),
-    ("pad", EAST_LOT),
-    ("pad", SOUTH_LOT),
+    ("padN", PIPE_STORE),
+    ("padN", NORTH_LOT),
+    ("padN", EAST_LOT),
+    ("padN", SOUTH_LOT),
 ]
 # where the lorries drive: middle lines of the wheel tracks
 RUTS = [
@@ -650,8 +650,8 @@ def rut(line, offset, seed, wide=0.55):
 
 def surfaces():
     """LOTS with worn edges where there is no paving; the wheel tracks lie under the paved lots."""
-    lots = [(m, p if m == "pad" else worn(p, k)) for k, (m, p) in enumerate(LOTS)]
-    first = next(k for k, (m, _) in enumerate(lots) if m == "pad")
+    lots = [(m, p if m == "padN" else worn(p, k)) for k, (m, p) in enumerate(LOTS)]
+    first = next(k for k, (m, _) in enumerate(lots) if m == "padN")
     ruts = [("rut", rut(r, o, k)) for k, r in enumerate(RUTS) for o in (-1.05, 1.05)]
     return lots[:first] + ruts + lots[first:]
 
