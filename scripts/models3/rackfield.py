@@ -80,8 +80,8 @@ def clear(a, d, gap):
 
 
 def straight(K, pts, cuts, r, pitch, first, open_at=(), m="jacket"):
-    """Jackets on the straight legs of a pipe. cuts = length taken by the elbow at a corner; a joint stays bare
-    every `pitch`, and round every (point, half length) of open_at."""
+    """Jackets on the straight legs of a pipe. cuts = length taken by the elbow at a corner; a joint stays
+    bare every `pitch`, and round every (point, half length) of open_at."""
     for i, (a, b) in enumerate(zip(pts, pts[1:])):
         a, b = V(*a), V(*b)
         length = np.linalg.norm(b - a)
@@ -212,8 +212,8 @@ def side_box(K, c, a, dist, z, size):
 
 
 def actuated_valve(K, c, d, r, length=2.3, ra=0.2, side=0.42, up=0.5, back=False):
-    """Butterfly valve at c on a pipe along d; its red spring drive stands on it, along the pipe. side > 0.2: the
-    drive's stem is level, so that the drive hangs beside the pipe."""
+    """Butterfly valve at c on a pipe along d; its red spring drive stands on it, along the pipe. side >
+    0.2: the drive's stem is level, so that the drive hangs beside the pipe."""
     c, d = V(*c), unit(V(*d))
     k = r / 0.25
     stem = V(d[1], -d[0], 0) if side > 0.2 else V(0, 0, 1)
@@ -257,7 +257,7 @@ def pump_unit(K, x, big, cold):
 
     big: wide grey motors (north row); the south row has slim ones. cold: frosted in the video.
     Places along y and heights were read off three units of the 30 November still and, for the strainer, also
-    off the April 2026 aerial; the pipe is taken as 20 inch."""
+    off an aerial photo; the pipe is taken as 20 inch."""
     m = "frost" if cold else "weathered"
     pumpparts.suction_set(K, (x, 0, Z_LOW))
     pumpparts.pump_head(K, (x, 0, Z_HIGH), big=big, m=m)
@@ -278,7 +278,7 @@ def pump_unit(K, x, big, cold):
 
 def header(K, pts, r, tees=(), pitch=1.8):
     """Discharge header: bare pipe with black jackets. At a pump (tees: places along x) the pipe is bare for
-    1.5 m, and for 0.75 m halfway to the next one, as in pictures of April 2026; elsewhere there is a collar every
+    1.5 m, and for 0.75 m halfway to the next one, as in the pictures; elsewhere there is a collar every
     1.8 m (30 November still)."""
     for a, b in zip(pts, pts[1:]):
         a, b = V(*a), V(*b)
@@ -306,7 +306,7 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
     K.frame((*o, 0), yaw)
     xe = (n - 1) * pitch + 3.0
     mid = 3.5 * pitch  # units 0-3 feed the west header, the rest the east one
-    # two stairwells in the low deck: railed openings in the April 2026 aerial; their slope is a guess
+    # two stairwells in the low deck: railed openings in the aerial photo; their slope is a guess
     wells = [(x, x + 0.85, 5.6, 9.4) for x in (1.9, (n - 1) * pitch - 2.7)]
     deck(K, -1.7, xe, 2.0, 10.2, Z_LOW, holes=wells, middle=5.3)
     for a, b, c, d in wells:
@@ -459,14 +459,15 @@ def lattice_tower(K, x, y, top):
 
 
 def t_post(K, x, y, under, wide=0.5, along="x"):
-    """Post with a foot plate and a cross head with guide plates under a pipe whose underside is at `under`."""
+    """Post with a foot plate and a cross head with guide plates under a pipe whose underside is at
+    `under`."""
     way = (1, 0, 0) if along == "x" else (0, 1, 0)
     pumpparts.pipe_post(K, (x, y, PAD), way, h=round(under - PAD, 2), wide=wide)
 
 
 def black_run(K, pts, r, bend=0.0, pitch=5.6, first=1.0):
-    """Insulated pipe: black jackets on the straight pieces, pale sleeves made of segments over the bends, bare
-    joints between two jackets; pictures of March 2026 show all three."""
+    """Insulated pipe: black jackets on the straight pieces, pale sleeves made of segments over the bends,
+    bare joints between two jackets; pictures show all three."""
     bend = bend or 3 * r
     K.mat("weathered")
     pumpparts.piped(K, pts, r * 0.8, bend, 20, 8)
@@ -708,7 +709,18 @@ def heater_tower(K):
     for x in (x0, x1):
         for y in (y0, y1):
             K.ibeam((x, y, foot), (x, y, top), 0.24, 0.24)
+    for x in (x0, x1):
+        for y in (y0, y1):
+            parts.rbox(K, (x, y, foot + 0.015), (0.42, 0.42, 0.03), 0.004)
+            for u in (-0.16, 0.16):
+                for v in (-0.16, 0.16):
+                    steelwork.plain_nut(K.mat("zinc"), (x + u, y + v, foot + 0.03), (0, 0, 1), 0.04)
+            K.mat("black")
     for z in bars:
+        for x in (x0, x1):  # bolted seats where the bars meet the posts
+            for y, t in ((y0 + 0.12, 1), (y1 - 0.12, -1)):
+                pumpparts.seat(K, (x, y, z), (0, t, 0), 0.16, 0.16)
+        K.mat("black")
         for x in (x0 - 0.02, x1 + 0.02):
             K.beam((x, y0, z), (x, y1, z), 0.16, 0.16)
         for y in (y0 - 0.02, y1 + 0.02):
@@ -723,9 +735,15 @@ def heater_tower(K):
                 w = (y1 - y0 - 0.24) / 4
                 y = y0 + 0.12 + w * k
                 K.box((x - 0.03, y + 0.01, a), (x + 0.03, y + w - 0.01, b))
+                e = -0.036 if x < 38 else 0.036
+                for q in (0.3, 0.7):
+                    K.beam((x + e, y + w * q, a), (x + e, y + w * q, b), 0.05, 0.02, up=(1, 0, 0))
         for y in (y0 + 0.05, y1 - 0.05):
             if y < 20 or hi < 8.2 or hi > 9.4:  # the bank's header passes through the north side
                 K.box((x0 + 0.12, y - 0.03, a), (x1 - 0.12, y + 0.03, b))
+                e = -0.036 if y < 20 else 0.036
+                for x in np.arange(x0 + 0.3, x1 - 0.2, 0.28):
+                    K.beam((x, y + e, a), (x, y + e, b), 0.05, 0.02, up=(0, 1, 0))
     K.mat("dark").box((x0 + 0.1, y0 + 0.1, 6.6), (x1 - 0.1, y1 - 0.1, 6.7))
     # round lamp or gauge on the west side
     K.mat("white").lathe((36.7, 20.0, 7.12), (36.9, 20.0, 7.12), [(0, 0.15), (0.25, 0.2), (1, 0.2)], 20)
@@ -746,13 +764,40 @@ def heater_tower(K):
         K.mat("blue").lathe((xc, b, zc), (xc, c, zc), [(0, 1.2), (0.12, 1.24), (1, 1.24)], 36)
         for t in (0.08, 0.3, 0.52, 0.74, 0.97):
             y = b + (c - b) * t
-            K.lathe((xc, y - 0.03, zc), (xc, y + 0.03, zc), [(0, 1.32), (1, 1.32)], 36)
+            ring = [
+                (-0.03, 1.24),
+                (-0.03, 1.32),
+                (-0.004, 1.32),
+                (-0.004, 1.31),
+                (0.004, 1.31),
+                (0.004, 1.32),
+            ]
+            parts.turn(K.mat("blue"), [*ring, (0.03, 1.32), (0.03, 1.24)], (xc, y, zc), (0, 1, 0), 48)
+            for q in np.arange(0, 2 * math.pi, math.pi / 14):
+                c1 = (xc + 1.282 * math.cos(q), y + s * 0.03, zc + 1.282 * math.sin(q))
+                steelwork.plain_nut(K.mat("zinc"), c1, (0, s, 0), 0.026)
+        for q in range(12):  # stiffeners along the casing
+            u = V(math.cos(math.pi * (q + 0.5) / 6), 0, math.sin(math.pi * (q + 0.5) / 6))
+            m = V(xc, 0, zc) + u * 1.27
+            K.mat("blue").beam((m[0], b, m[2]), (m[0], c, m[2]), 0.012, 0.06, up=u)
         for x in (xc - 0.95, xc + 0.95):
             K.beam((x, b, 1.45 if s < 0 else foot + 0.1), (x, c, 1.45 if s < 0 else foot + 0.1), 0.2, 0.26)
             for y in (b + s * 0.35, c - s * 0.25):
-                K.beam((x, y, PAD), (x, y, zc - 0.75), 0.16)
+                K.mat("blue").ibeam((x, y, PAD), (x, y, zc - 0.75), 0.16, 0.16)
+                parts.rbox(
+                    K, (x, y, (PAD if abs(y - 20) > 2.8 else foot) + 0.012), (0.32, 0.32, 0.024), 0.003
+                )
         K.mat("white").box(
             (xc - 1.27, min(b + s * 0.7, b + s * 1.1), 2.9), (xc - 1.24, max(b + s * 0.7, b + s * 1.1), 3.3)
+        )
+        # conduit from the box on the casing down to the slab, with clips
+        q = b + s * 0.9
+        K.mat("conduit")
+        parts.line(
+            K,
+            [(xc - 1.255, q, 2.92), (xc - 1.255, q, 2.5), (xc - 1.42, q, 2.4), (xc - 1.42, q, PAD)],
+            0.022,
+            0.08,
         )
         K.mat("concL").lathe(
             (xc, c, zc),
@@ -1540,8 +1585,8 @@ def head_rack_arches(K):
 
 
 def vent_silencer(K, u, v):
-    """Upright vent inside a black guard frame: pipe, wider insulated head, plate collar, drain. The joints and
-    the frame's bracing are a guess."""
+    """Upright vent inside a black guard frame: pipe, wider insulated head, plate collar, drain. The joints
+    and the frame's bracing are a guess."""
     parts.turn(
         K.mat("concD"), [(0.0, 0.42), (0.04, 0.42), (0.045, 0.24), (2.4, 0.24)], (u, v, 0), (0, 0, 1), 28
     )
@@ -1877,7 +1922,8 @@ def cold_line(K, pts, r, bare=(), pitch=5.7, first=2.8, open_at=(), joints=()):
 
 
 def tee(K, c, d, r):
-    """Weld seams of the bare piece of an insulated pipe where a branch goes off; d = direction of the pipe."""
+    """Weld seams of the bare piece of an insulated pipe where a branch goes off; d = direction of the
+    pipe."""
     c, d = V(*c), unit(V(*d))
     K.mat("taupe")
     for s in (-1, 1):

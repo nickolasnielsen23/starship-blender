@@ -21,7 +21,7 @@ import numpy as np
 import parts
 import pumpparts
 import steelwork
-from kit import COL, Kit, V, unit
+from kit import Kit, V, unit
 from rackfield import (
     ARMS,
     AXIS,
@@ -60,9 +60,9 @@ def hose(K, pts, r):
 
 
 def valve_frame(K, a0, a1, b0, b1, h, rng):
-    """Open frame with groups of valves: the outline is measured. What stands in it follows close views of such a
-    group: loops with two small drives, big valves with a red or orange drive, bare standpipes, cabinets, and
-    two headers on top. Which of them stands where is a guess."""
+    """Open frame with groups of valves: the outline is measured. What stands in it follows close views of
+    such a group: loops with two small drives, big valves with a red or orange drive, bare standpipes,
+    cabinets, and two headers on top. Which of them stands where is a guess."""
     deep = 2.0
     pumpparts.pod_frame(K, (a0, b0, SLAB), a=round(a1 - a0, 2), b=round(b1 - b0, 2), h=round(h - SLAB, 2))
     rows = max(1, int((b1 - b0 - 0.1) / deep))
@@ -631,7 +631,7 @@ def rack_end(K):
     x0, x1, y0, y1 = 284.3, 286.3, 42.5, 46.2
     low, m = -LIFT, (x0 + x1) / 2
     rings = (LOWER - 1.1, LOWER - 0.48, LOWER + 0.95, UPPER - 0.42)
-    for x, s in ((x0, 1), (x1, -1)):
+    for x in (x0, x1):
         for y, z in ((y0, SLAB), (y1, low)):
             pumpparts.tall_post(K, (x, y, z), h=round(LOWER - 0.6 - z, 2), w=0.26, pad=True)
             K.mat("black").beam((x, y, LOWER - 0.6), (x, y, UPPER + 0.75), 0.17)
@@ -692,7 +692,7 @@ def yard_wall(K):
         rail_run(K, [p, q])
         if s[1] < 0.5 or LIFT < 0.5:
             continue
-        for i, t in enumerate(np.arange(1.5, length, 3.05)):  # channel posts on the face, two pipes on them
+        for t in np.arange(1.5, length, 3.05):  # channel posts on the face, two pipes on them
             pumpparts.wall_post(K, (*(a + d * t + s * 0.13), low), (*d, 0), h=round(top - low - 0.05, 2))
         for h, colour in ((0.62, "flangegrey"), (0.86, "tubing")):
             K.mat(colour).tube((*(a + s * 0.3), low + h), (*(b + s * 0.3), low + h), 0.05, 12)
