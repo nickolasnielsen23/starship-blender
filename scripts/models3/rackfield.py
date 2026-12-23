@@ -2816,7 +2816,8 @@ def build():
     K.box((98.8, 45, -1.5), (112, 46.2, FLOOR - 0.005))
     K.box((10.7, 45, -1.5), (98.9, 61.8, FLOOR - 0.005))
     K.prism([(4.7, 45), (10.7, 45), (10.7, 61.8), (4.7, 61.8)], -1.5, [-0.03, 1.29, 1.29, -0.03])
-    K.box((3, -24.6, 0), (62, -9, PAD - 0.01))  # the pad runs on flat to the blast wall (1230 s still)
+    # the pad runs on flat to the blast wall and ends inside it (1230 s still)
+    K.prism([(3, -23.95), (20, -24.6), (62, -24.6), (62, -9), (3, -9)], 0, PAD - 0.01)
     K.frame(*PLAN)
     # blast wall, west return leg
     # straight on along the storage tanks: NOAA aerial and the 907 s overview
