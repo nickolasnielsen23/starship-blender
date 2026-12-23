@@ -37,6 +37,7 @@ COL["hoodRust"] = (0.36, 0.21, 0.13)
 COL["hoodPrimer"] = (0.40, 0.44, 0.38)
 COL["mountRim"] = (0.52, 0.47, 0.42)
 COL["mountPlug"] = (0.76, 0.73, 0.68)
+COL["mountTint"] = (0.62, 0.52, 0.42)  # heat marks beside welds
 COL["mountStain"] = (0.46, 0.38, 0.32)  # streaks on the east ramp, by eye
 
 YAW = -9.25
@@ -185,6 +186,7 @@ class Face:
 
 
 ROWS = [0.12 + 1.205 * i for i in range(13)]  # joints of the south face up the slope; the doors reach row 4
+OPEN = True  # armoured leaves of the leg rooms
 DOORS = ((-6.12, -2.02), (1.9, 6.08))
 
 
@@ -252,25 +254,45 @@ def south_face(K):
 
 
 def doors(K):
-    """shut doors in deep reveals with dark cheeks, handles on the outer sides, a lamp over each"""
+    """The two rooms in the south legs: deep reveals, frame with a round vent, the plumbing inside and the armoured
+    leaves. They stand open, as photographed in May 2026 with a booster on the mount; the aerial photos of December
+    show them shut (OPEN = False)"""
     dy = FS + 19.2
     for (x0, x1), sg in zip(DOORS, (-1, 1)):
-        K.mat("dark").box((x0, dy - 16.3, 0), (x1, dy - 16.1, 4.3))
-        K.box((x0 - 0.05, dy - 18.6, 0), (x0 + 0.03, dy - 16.1, 4.2))
         a, b = (x0 + 0.3, x1 - 0.7) if sg < 0 else (x0 + 0.36, x1 - 0.28)
-        K.mat("grey").box((x0 + 0.22, dy - 16.78, 0), (x1 - 0.1, dy - 16.3, 4.15))
-        K.mat("white").box((a, dy - 16.9, 0.15), (b, dy - 16.75, 4.05))
+        yd = dy - 16.75  # outer face of the frame
+        K.mat("dark").box((x0 - 0.05, dy - 18.6, 0), (x0 + 0.03, yd, 4.2))
         K.mat("grey")
-        for z in (1.35, 2.7):
-            K.box((a + 0.05, dy - 16.93, z), (b - 0.05, dy - 16.9, z + 0.05))
-        K.mat("steelD")
-        xh, xg = (a + 0.1, b) if sg < 0 else (b - 0.1, a)
-        K.box((xh - 0.11, dy - 17.05, 1.78), (xh + 0.11, dy - 16.9, 2.04))
-        for z in (0.45, 1.25, 2.05, 2.85, 3.65):  # hinge blocks: five
-            K.box((xg - 0.08, dy - 16.98, z), (xg + 0.08, dy - 16.88, z + 0.25))
-            K.tube((xg, dy - 17.0, z - 0.03), (xg, dy - 17.0, z + 0.28), 0.05, 12)
-        K.mat("concD").box((x0, dy - 16.72, 4.12), (x1, dy - 16.1, 4.3))
-        K.mat("dark").cbox(((x0 + x1) / 2, dy - 16.95, 4.3), (0.42, 0.3, 0.2))
+        K.box((x0, yd, 0), (a, yd + 0.45, 4.3))
+        K.box((b, yd, 0), (x1, yd + 0.45, 4.3))
+        K.box((a, yd, 4.06), (b, yd + 0.45, 4.3))
+        K.mat("black")
+        for x in (a + 0.012, b - 0.012):  # seal
+            K.beam((x, yd - 0.004, 0.02), (x, yd - 0.004, 4.05), 0.03, 0.012)
+        K.beam((a, yd - 0.004, 4.05), (b, yd - 0.004, 4.05), 0.012, 0.03)
+        K.mat("zinc")
+        for x in (a - 0.07, b + 0.07):
+            for z in np.arange(0.3, 4.1, 0.55):
+                nut(K, (x, yd, z), (0, -1, 0), 0.04, 0.3)
+        c = V((a + b) / 2, yd, 4.18)
+        K.mat("steelD").tube(c, c - V(0, 0.03, 0), 0.10, 28)
+        K.mat("black")
+        for k in range(-4, 5):
+            h = math.sqrt(max(0.085**2 - (0.019 * k) ** 2, 0))
+            K.beam(c + V(0.019 * k, -0.032, -h), c + V(0.019 * k, -0.032, h), 0.009, 0.004)
+        # walls of the room and what is in it
+        K.mat("dark")
+        K.box((x0, yd + 0.45, 0), (a, yd + 4.6, 4.3))
+        K.box((b, yd + 0.45, 0), (x1, yd + 4.6, 4.3))
+        room = qd.leg_room_w if sg < 0 else qd.leg_room_e
+        room(K, ((a + b) / 2, yd + 0.45, 0))
+        w = b - a - 0.02
+        hinge = (b, yd - 0.05, 0.08) if sg < 0 else (a, yd - 0.05, 0.08)
+        q = math.radians(97 if OPEN else 0)
+        if sg > 0:  # hinge on the left
+            qd.leg_door(K, hinge, (math.cos(q), -math.sin(q), 0), w=w)
+        else:  # hinge on the right: the same leaf upside down
+            qd.leg_door(K, (hinge[0], hinge[1], 4.0), (-math.cos(q), -math.sin(q), 0), (0, 0, -1), w=w)
 
 
 def wing(K, sx):
@@ -468,13 +490,24 @@ def lips(K, yn):
         x = sx * 10.12
         K.mat("concL").tube((x, -7.55, z), (x, 7.55, z), r, 28)
         K.mat("conc").beam((sx * 9.72, -7.6, Z - 0.02), (sx * 9.72, 7.6, Z - 0.02), 0.22, 0.12)
-        K.mat("pipeL")
         for y in (5.3, 2.85, 2.1, -0.3, -2.8, -4.0, -6.5):
-            K.tube((x, y - 0.05, z), (x, y + 0.05, z), r * 1.015, 28)
-        K.mat("grey")
+            K.mat("mountTint").tube((x, y - 0.09, z), (x, y + 0.09, z), r * 1.003, 40)
+            K.mat("pipeL")
+            qd.weld(K, (x, y, z), (0, 1, 0), r, 0.028)
         for y in np.linspace(-7.4, 7.4, 16):
-            q = ((9.3, z), (10.2, z - 0.3), (9.72, z - 0.62), (9.42, z - 1.2), (9.3, z - 1.2))
-            K.slab([(sx * a, y, b) for a, b in q], 0.05)
+            q = [(9.3, z), (10.2, z - 0.3), (9.72, z - 0.62), (9.42, z - 1.2), (9.3, z - 1.2)]
+            qd.punched(
+                K.mat("grey"), [(sx * a, b) for a, b in q], [], (0, y + 0.02, 0), (1, 0, 0), (0, 0, 1), 0.04
+            )
+            for a, b in ((q[1], q[2]), (q[2], q[3])):
+                K.beam((sx * a[0], y, a[1]), (sx * b[0], y, b[1]), 0.13, 0.02, up=(sx, 0, -1))
+            bead(K, [(sx * 9.32, y - 0.03, z - 0.2), (sx * 9.32, y - 0.03, z - 1.2)], 0.014)
+        rg = np.random.default_rng(31 + sx)
+
+        def strip(u, v, sx=sx):
+            return V(sx * (9.62 + 0.2 * v), -7.4 + 14.8 * u, Z + 0.042), V(0, 1, 0), V(-1, 0, 0)
+
+        blots(K, rg, strip, 34, 0.10, "mountStain", 0.003, 0.7)
     y = yn + 0.17
     K.mat("concL").pipe([(9.7, y, z), (-9.3, y, z), (-9.3, y, 0)], r - 0.02, 24, 0.9)
     K.mat("pipeL")

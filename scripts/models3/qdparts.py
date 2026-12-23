@@ -24,6 +24,9 @@ from parts import X, Y, Z, bent, cable, fitting, nut, part, plate, rbox, screws,
 COL.update(
     {
         "qdPlate": (0.63, 0.59, 0.54),  # bare armour plate, taupe
+        "qdLag": (0.70, 0.71, 0.72),  # bright sheet metal over insulation
+        "qdPad": (0.40, 0.41, 0.41),  # quilted insulation covers
+        "qdRed": (0.33, 0.06, 0.06),  # dark red paint
         "clampL": (0.76, 0.765, 0.755),  # light grey paint of the clamps
         "qdBlue": (0.10, 0.22, 0.48),  # blue hoses
         "qdPlateD": (0.40, 0.36, 0.32),  # the same where heat and soot have darkened it
@@ -41,6 +44,7 @@ COL.update(
 )
 materials.SURF.update(
     {
+        "qdLag": materials.surf(0.24, 0.6, (0.05, 0.05, 0.05), 0.08, metal=0.9),
         "qdPlate": materials.surf(
             0.62, 1.6, (0.12, 0.12, 0.13), 0.10, metal=0.15, streak=0.22, part=(0.09, 0.03)
         ),
@@ -1503,9 +1507,10 @@ def qd_clamp(K):
         (5.45, -2.05),
         (5.38, -2.42),
         (4.95, -2.62),
-        (4.35, -2.52),
-        (4.02, -2.36),
-        (3.90, -2.20),
+        (4.50, -2.52),
+        (4.30, -2.28),
+        (4.02, -2.24),
+        (3.90, -2.14),
         (3.90, -1.98),
     ]
     q += [
@@ -1526,7 +1531,9 @@ def qd_clamp(K):
         (5.26, -0.34),
         (5.42, -0.55),
     ]
-    q = rounded(q, [0.08, 0.08, 0.1, 0.1, 0.05, 0.05, 0.05, 0.05] + [0.012] * 10 + [0.08, 0.09, 0.09], 3)
+    q = rounded(
+        q, [0.08, 0.08, 0.1, 0.06, 0.06, 0.05, 0.05, 0.05, 0.05] + [0.012] * 10 + [0.08, 0.09, 0.09], 3
+    )
     holes = [ring2((5.27, -2.2), 0.075, 20), slot2((4.42, -2.2), 0.42, 0.2), ring2((4.93, -2.2), 0.12, 20)]
     holes += [slot2((5.12, -1.35), 0.16, 0.55), ring2((5.2, -0.72), 0.075, 20)]
     for s in (-1, 1):
@@ -1545,7 +1552,7 @@ def qd_clamp(K):
         for a, b in (((3.98, -2.06), (4.22, -2.06)), ((4.62, -2.34), (4.90, -2.34))):
             K.tube((a[0], s * 0.187, a[1]), (b[0], s * 0.187, b[1]), 0.012, 6)
     K.mat("castG")
-    rbox(K, (4.30, 0, -2.30), (0.24, 0.38, 0.26), 0.05)
+    rbox(K, (4.46, 0, -2.18), (0.30, 0.38, 0.32), 0.04)
     rbox(K, (4.75, 0, -2.42), (0.3, 0.38, 0.16), 0.02)
     K.mat("steel")
     rbox(K, (4.51, 0, -1.93), (0.46, 0.384, 0.20), 0.012)  # block under the skirt, with its grid of ribs
@@ -1940,3 +1947,476 @@ def disconnect(K, at, x, first):
     for s in (-1, 1):
         put(qd_cylinder, (4.18, s * 0.16, -0.36), ax=(-1, 0, 0), body=1.28, out=0.8, bore=0.045)
         put(qd_drop, kind="braided" if (s > 0) == first else "foil", side=s)
+
+
+# ---- the two rooms in the south legs
+
+
+def lagged(K, pts, r, bend, m="qdLag", n=28, seam=0.85):
+    """Insulated pipe in bright sheet metal: gores in the bends, overlapping seams on the straights."""
+    q = curve(pts, bend, 0.105)
+    A, B = frames(q)
+    K.mat(m)
+    sweep(K, q, r, n)
+    K.mat("castG")
+    last = 0.0
+    for i in range(1, len(q) - 1):
+        u, w = unit(q[i] - q[i - 1]), unit(q[i + 1] - q[i])
+        last += float(np.linalg.norm(q[i] - q[i - 1]))
+        if u @ w < 0.9995 or last > seam:
+            turn(
+                K,
+                [(-0.006, r * 1.004), (-0.004, r + 0.006), (0.004, r + 0.006), (0.006, r * 1.004)],
+                q[i],
+                unit(u + w),
+                n,
+            )
+            last = 0.0
+
+
+def padded(K, o, d, r, h, seed=1, m="qdPad"):
+    """Quilted insulation cushion: a body turned about d, r wide and h long, with folds and a drawstring."""
+    o, d = V(*o), unit(V(*d))
+    _, a, b = K._fr(o, o + d)
+    rg = np.random.default_rng(seed)
+    n = 60
+    w = np.linspace(0, 2 * math.pi, n, False)
+    fold = sum(rg.uniform(0.3, 1) * np.sin(k * w + rg.uniform(0, 6)) for k in (9, 14, 19, 23)) / 3
+    prof = [
+        (0.0, 0.55),
+        (0.02, 0.84),
+        (0.09, 0.96),
+        (0.25, 1.0),
+        (0.5, 1.02),
+        (0.75, 1.0),
+        (0.91, 0.96),
+        (0.98, 0.84),
+        (1.0, 0.55),
+    ]
+    v = []
+    for t, e in prof:
+        g = r * e * (1 + 0.022 * fold * (1 if 0.05 < t < 0.95 else 0.4))
+        v += list(o + d * (t * h) + a * (np.cos(w) * g)[:, None] + b * (np.sin(w) * g)[:, None])
+    m2 = len(prof)
+    f = [
+        (j * n + i, j * n + (i + 1) % n, j * n + n + (i + 1) % n, j * n + n + i)
+        for j in range(m2 - 1)
+        for i in range(n)
+    ]
+    K.mat(m).add(v, [*f, tuple(range(n)), tuple((m2 - 1) * n + i for i in range(n))])
+    K.mat("steelD")
+    for t in (0.14, 0.86):
+        torus(K, o + d * h * t, d, r * 0.985, 0.006, 40, 5)
+
+
+def strut(K, a, b, w=0.042, out=(0, -1, 0)):
+    """Slotted channel from a to b, slots on the side out."""
+    a, b, out = V(*a), V(*b), unit(V(*out))
+    K.mat("castG").beam(a, b, w, w, up=out)
+    u, L = unit(b - a), float(np.linalg.norm(b - a))
+    K.mat("black")
+    for t in np.arange(0.05, L - 0.03, 0.075):
+        K.beam(
+            a + u * (t - 0.018) + out * w * 0.51, a + u * (t + 0.018) + out * w * 0.51, 0.013, 0.002, up=out
+        )
+
+
+def flood(K, p, d):
+    """Flood lamp: ribbed housing, bright panel, bracket. d = where it shines."""
+    p, d = V(*p), unit(V(*d))
+    K.mat("steelD")
+    x = unit(np.cross(d, Z))
+    y = np.cross(x, d)
+    K.beam(p - d * 0.10, p, 0.30, 0.24, up=y)
+    for i in range(6):
+        K.beam(p - d * 0.14 + x * (i - 2.5) * 0.05, p - d * 0.10 + x * (i - 2.5) * 0.05, 0.008, 0.22, up=y)
+    K.mat("castG").beam(p - d * 0.005, p + d * 0.008, 0.31, 0.25, up=y)
+    K.mat("dial").beam(p + d * 0.004, p + d * 0.011, 0.25, 0.19, up=y)
+    K.mat("steelD")
+    for e in (-1, 1):
+        K.beam(p - d * 0.05 + x * e * 0.165, p - d * 0.05 + x * e * 0.165 + Z * 0.2, 0.03, 0.006, up=x)
+    K.beam(p - d * 0.05 - x * 0.165 + Z * 0.2, p - d * 0.05 + x * 0.165 + Z * 0.2, 0.03, 0.006, up=Z)
+
+
+def room(K, w):
+    """What both rooms have: steel at the back with bolts, joists under the ceiling, conduits, floor beam."""
+    K.mat("dark")
+    K.box((-w, 4.0, 0), (w, 4.1, 4.3))
+    K.mat("steelD")
+    for x in (-1.45, -0.55, 0.55, 1.45):
+        K.ibeam((x, 3.7, 0.0), (x, 3.7, 4.28), 0.28, 0.3)
+        K.mat("zinc")
+        for z in np.arange(0.4, 4.2, 0.16):
+            for e in (-0.09, 0.09):
+                turn(K, [(0, 0.022), (0.014, 0.022), (0.02, 0.012)], (x + e, 3.545, z), -Y, 8)
+        K.mat("steelD")
+    for y in (0.6, 1.4, 2.2, 3.0):
+        K.ibeam((-w, y, 4.14), (w, y, 4.14), 0.14, 0.26)
+    K.mat("steelD").box((-w, 0.1, 0.0), (w, 4.0, 0.04))
+    K.mat("castG")
+    for i in range(3):
+        bent(
+            K,
+            [
+                (-1.75 + 0.12 * i, 3.3, 4.2),
+                (-1.75 + 0.12 * i, 3.3, 2.9),
+                (-1.95 + 0.12 * i, 3.2, 2.4),
+                (-1.95 + 0.12 * i, 3.2, 0.05),
+            ],
+            0.026,
+            0.25,
+            10,
+        )
+
+
+@part
+def leg_room_w(K):
+    """West room of the south legs, read from photos of May 2026: bright vertical vessel under a quilted cushion,
+    lagged cross pipe with a cushioned valve and its red drive, vent pipe, pots, black frame with clamps, tubes.
+    x = along the wall from the middle of the opening, y = into the room, z from the floor. Depths are guessed."""
+    room(K, 2.02)
+    lagged(K, [(0.32, 1.5, 0.05), (0.32, 1.5, 2.5)], 0.335, 0.1, n=44)
+    padded(K, (0.32, 1.5, 2.42), Z, 0.53, 0.54, 3)
+    padded(K, (0.32, 1.5, 2.94), Z, 0.18, 0.20, 5)
+    padded(K, (0.02, 1.6, 2.94), Z, 0.12, 0.12, 6)
+    lagged(K, [(-2.0, 1.5, 2.2), (0.1, 1.5, 2.2)], 0.255, 0.1)
+    lagged(K, [(0.5, 1.5, 2.2), (2.0, 1.5, 2.2)], 0.255, 0.1)
+    for x, e in ((-0.02, -1), (0.66, 1)):
+        K.mat("qdLag")
+        turn(K, [(0, 0.335), (0.10, 0.27), (0.14, 0.258)], (x, 1.5, 2.2), X * e, 36)
+    # valve in its cushion with yoke, positioner and red drive
+    padded(K, (-1.38, 1.5, 2.2), X, 0.375, 0.60, 8)
+    K.mat("castG")
+    turn(
+        K,
+        [(0, 0.12), (0.05, 0.12), (0.05, 0.075), (0.26, 0.06), (0.26, 0.13), (0.30, 0.13)],
+        (-1.08, 1.5, 2.55),
+        Z,
+        24,
+    )
+    for s in (-1, 1):
+        q = rounded([(-0.17, 2.62), (0.17, 2.62), (0.12, 2.95), (-0.12, 2.95)], 0.03, 3)
+        punched(K, q, [slot2((0, 2.78), 0.12, 0.16, 0.03)], (-1.08, 1.5 + s * 0.11, 0), X, Z, 0.014)
+    inside(K, parts.spring_drive, (-1.08, 1.5, 3.32), (1, 0, 0), (0, 0, 1), k=0.72)
+    inside(K, parts.transmitter, (-1.02, 1.22, 2.88), (0, -1, 0), (0, 0, 1), k=0.8)
+    K.mat("steelD")
+    rbox(K, (-0.98, 1.24, 3.02), (0.24, 0.12, 0.17), 0.02)
+    for i in range(4):
+        K.mat("tubing")
+        bent(
+            K,
+            [
+                (-1.2 + 0.07 * i, 1.2, 2.94 + 0.03 * i),
+                (-1.2 + 0.07 * i, 1.05, 2.94 + 0.03 * i),
+                (-1.4 - 0.03 * i, 1.05, 3.05),
+                (-1.4 - 0.03 * i, 1.2, 3.28),
+            ],
+            0.006,
+            0.05,
+            8,
+        )
+    # vent pipe from the ceiling into a pot on the cross pipe, instrument post beside it
+    K.mat("tubing")
+    bent(K, [(-0.45, 1.3, 4.28), (-0.45, 1.3, 3.05), (-0.60, 1.36, 2.72)], 0.078, 0.35, 24)
+    for z in (3.95, 3.3):
+        weld(K, (-0.45, 1.3, z), Z, 0.078)
+    padded(K, (-0.60, 1.42, 2.40), Z, 0.18, 0.36, 9)
+    for z in (3.86, 3.62, 3.38):
+        strut(K, (-0.66, 1.17, z), (-0.14, 1.17, z), 0.035)
+        K.mat("zinc")
+        for x in (-0.54, -0.36, -0.22):
+            nut(K, (x, 1.15, z), -Y, 0.022, 0.8)
+    strut(K, (-0.48, 0.95, 1.72), (-0.48, 0.95, 2.86), 0.07)
+    inside(K, qd_cylinder, (-0.48, 0.86, 1.52), (0, 0, 1), (0, -1, 0), body=0.34, out=0.16, bore=0.035)
+    K.mat("tubing")
+    for x in (-0.62, -0.57, -0.34, -0.28):
+        bent(
+            K,
+            [(x, 1.12, 4.28), (x, 1.12, 2.9), (x * 0.6 - 0.19, 0.95, 2.6), (x * 0.6 - 0.19, 0.95, 1.6)],
+            0.007,
+            0.1,
+            8,
+        )
+        for z in (2.62, 2.05):
+            K.beam((-0.62, 0.93, z), (-0.32, 0.93, z), 0.02, 0.012)
+    # pots on the right, bent pipe in white, dark red frame
+    for x, z in ((0.98, 2.42), (1.26, 2.42)):
+        padded(K, (x, 1.42, z), Z, 0.105, 0.28, int(x * 100))
+    K.mat("white")
+    bent(
+        K,
+        [(1.26, 1.30, 2.74), (1.26, 1.22, 2.92), (1.42, 1.0, 2.88), (1.42, 1.0, 1.0), (1.8, 1.0, 0.92)],
+        0.034,
+        0.16,
+        16,
+    )
+    K.mat("tubing")
+    inside(K, parts.lever_valve, (1.26, 1.30, 2.80), (0, 0, 1), (0, -1, 0), k=1.6)
+    K.mat("qdRed")
+    K.beam((1.10, 1.9, 2.0), (1.10, 1.9, 4.28), 0.15, 0.15)
+    K.beam((1.10, 1.9, 3.42), (2.0, 1.9, 3.42), 0.15, 0.13)
+    for z in (3.55, 3.29):
+        K.beam((1.10, 1.82, z), (1.34, 1.82, z), 0.012, 0.16)
+    # drains under the cross pipe with small valves
+    for x, wheel in ((-0.25, "steelD"), (0.98, "red")):
+        K.mat("qdLag")
+        turn(K, [(0, 0.17), (0.10, 0.10), (0.12, 0.06), (0.22, 0.06)], (x, 1.5, 1.98), -Z, 24)
+        inside(K, parts.gate_valve, (x, 1.5, 1.62), (0, 0, 1), (0, -1, 0), k=0.5, wheel=wheel)
+        K.mat("tubing").pipe(
+            [(x, 1.5, 1.53), (x, 1.5, 1.3), (x + 0.3, 1.8, 1.3), (x + 0.3, 1.8, 0.05)], 0.045, 14
+        )
+    # black frame in front of the vessel with clamps, pads and cross tubes
+    K.mat("black")
+    K.beam((-1.9, 0.95, 1.54), (1.9, 0.95, 1.54), 0.12, 0.13)
+    for x in (-1.28, -0.28, 0.95):
+        K.beam((x, 0.95, 0.04), (x, 0.95, 1.5), 0.09, 0.09)
+        K.beam((x, 0.95, 1.40), (x, 2.4, 1.40), 0.09, 0.09)
+        rbox(K, (x, 0.95, 0.05), (0.22, 0.2, 0.025), 0.004)
+    K.beam((-1.9, 0.98, 1.0), (-1.28, 0.98, 0.35), 0.08, 0.08)
+    for x in (-0.05, 0.72):
+        K.mat("castG")
+        rbox(K, (x, 0.875, 1.54), (0.05, 0.04, 0.17), 0.004)
+        K.mat("zinc")
+        for z in (1.485, 1.595):
+            nut(K, (x, 0.855, z), -Y, 0.024, 1.2)
+    for x in (-1.28, -0.45, 0.34, 0.95, 1.55):
+        strut(K, (x, 0.80, 0.3), (x, 0.80, 1.48), 0.042)
+    K.mat("tubing")
+    for z, r in ((1.30, 0.008), (1.255, 0.008), (1.21, 0.008), (1.12, 0.012), (0.98, 0.021)):
+        K.tube((-1.85, 0.765, z), (1.9, 0.765, z), r, 10)
+    K.mat("zinc")
+    for x in (-1.28, -0.45, 0.34, 0.95, 1.55):
+        for z in (1.33, 1.18, 1.07, 0.93):
+            nut(K, (x, 0.775, z), -Y, 0.018, 0.6)
+    for x, z1 in ((0.32, 1.52), (-0.72, 1.45), (1.2, 1.42)):  # stainless drops to small pads
+        K.mat("tubing")
+        bent(K, [(x, 0.84, z1), (x + 0.32, 0.84, z1), (x + 0.32, 0.84, 1.36)], 0.006, 0.03, 8)
+        K.mat("castG")
+        rbox(K, (x + 0.32, 0.84, 1.345), (0.15, 0.05, 0.03), 0.004)
+    # low header with a white flange at its left end
+    K.mat("tubing")
+    bent(
+        K,
+        [(-1.45, 0.62, 1.83), (-1.45, 0.45, 1.83), (-1.45, 0.45, 0.72), (1.95, 0.45, 0.72)],
+        0.038,
+        0.13,
+        16,
+    )
+    inside(K, parts.flange, (-1.45, 0.60, 1.83), (0, 1, 0), k=0.15, m="white", bolts=8)
+    for x in (-0.95, 0.15, 1.2):
+        K.mat("steelD")
+        K.beam((x, 0.45, 0.04), (x, 0.45, 0.68), 0.05, 0.05)
+        K.mat("castG")
+        rbox(K, (x, 0.45, 0.695), (0.06, 0.12, 0.022), 0.003)
+        K.mat("steelD")
+    # pumps and pots low on the left
+    for x, y, r, h in ((-1.55, 1.5, 0.16, 0.62), (-0.95, 1.6, 0.13, 0.5)):
+        padded(K, (x, y, 0.75), Z, r, h, int(-x * 90))
+        K.mat("steelD")
+        turn(K, [(0, 0.2), (0.1, 0.2), (0.1, 0.12), (0.72, 0.12)], (x, y, 0.04), Z, 24)
+    lagged(K, [(-2.0, 1.4, 1.0), (-1.62, 1.4, 1.0)], 0.09, 0.1, n=20)
+    lagged(
+        K, [(-1.45, 1.45, 1.32), (-1.2, 1.45, 1.36), (-1.05, 1.45, 1.2), (-1.05, 1.5, 0.3)], 0.05, 0.12, n=16
+    )
+    padded(K, (1.12, 1.35, 0.92), unit(V(0.2, 0, 1)), 0.13, 0.42, 14)
+    flood(K, (0.75, 1.1, 3.86), (0, -1, -0.35))
+    K.mat("white")
+    rbox(K, (-0.62, 0.9, 4.12), (0.2, 0.16, 0.26), 0.01)
+
+
+@part
+def leg_room_e(K):
+    """East room of the south legs, read from photos of May 2026: large lagged bends, orange drive, flood lamp,
+    bolted beam, three transmitters with white cables, conduits. Axes as in leg_room_w; depths are guessed."""
+    room(K, 2.05)
+    # big bend: from the valve on the right to the left and down
+    lagged(
+        K, [(1.35, 1.5, 1.98), (0.15, 1.5, 1.98), (-0.75, 1.5, 1.62), (-0.95, 1.5, 0.05)], 0.285, 0.85, n=40
+    )
+    # riser that comes over from behind and joins it
+    lagged(K, [(0.70, 2.9, 0.05), (0.70, 2.9, 2.95), (1.06, 1.5, 2.95), (1.06, 1.5, 2.1)], 0.20, 0.42, n=32)
+    padded(K, (0.90, 2.05, 3.10), Z, 0.13, 0.26, 21)
+    K.mat("tubing")
+    turn(
+        K,
+        [(0, 0.03), (0.12, 0.03), (0.12, 0.05), (0.16, 0.05), (0.16, 0.022), (0.32, 0.022)],
+        (0.90, 2.05, 3.34),
+        Z,
+        14,
+    )
+    padded(K, (1.33, 1.5, 1.98), X, 0.40, 0.55, 22)
+    lagged(K, [(1.85, 1.5, 1.98), (2.05, 1.5, 1.98)], 0.285, 0.1, n=40)
+    K.mat("castG")
+    turn(K, [(0, 0.11), (0.3, 0.09), (0.3, 0.16), (0.34, 0.16)], (1.60, 1.5, 2.36), Z, 24)
+    inside(K, parts.rack_drive, (1.60, 1.5, 2.96), (0, 1, 0), (0, 0, 1), k=1.0)
+    # orange drive under the ceiling
+    K.mat("orange")
+    turn(K, [(0, 0.235), (1.0, 0.235)], (1.10, 1.25, 3.70), X, 40)
+    for x in (1.10, 1.16):
+        turn(K, [(0, 0.27), (0.022, 0.27)], (x, 1.25, 3.70), X, 40)
+    K.mat("zinc")
+    for k in range(14):
+        w = 2 * math.pi * k / 14
+        nut(K, (1.10, 1.25 + 0.252 * math.cos(w), 3.70 + 0.252 * math.sin(w)), -X, 0.024, 0.6)
+    K.mat("tubing")
+    K.tube((0.85, 0.98, 3.82), (2.0, 0.98, 3.82), 0.012, 10)
+    # bolted beam across the room, columns with studs
+    K.mat("castG")
+    K.beam((-2.0, 1.95, 3.19), (2.0, 1.95, 3.19), 0.16, 0.2)
+    K.mat("zinc")
+    for x in np.arange(-1.9, 2.0, 0.24):
+        for z in (3.13, 3.25):
+            nut(K, (x, 1.87, z), -Y, 0.026, 0.3)
+    K.mat("black")
+    for x in (-0.15, 0.25):
+        K.beam((x, 2.3, 0.04), (x, 2.3, 3.1), 0.26, 0.2)
+        for z in np.arange(0.25, 3.0, 0.15):
+            for e in (-0.08, 0.08):
+                turn(K, [(0, 0.02), (0.012, 0.02), (0.018, 0.01)], (x + e, 2.2, z), -Y, 8)
+    # three tappings on the bend, white cables to transmitters on a post
+    for i in range(3):
+        x = -0.10 + 0.12 * i
+        K.mat("tubing")
+        turn(K, [(0, 0.022), (0.03, 0.022), (0.03, 0.013), (0.10, 0.013)], (x, 1.42, 2.255), Z, 6)
+        K.mat("white")
+        z = 1.95 - 0.11 * i
+        bent(
+            K,
+            [
+                (x, 1.42, 2.35),
+                (x + 0.02, 1.40, 2.62),
+                (x + 0.30, 1.30, 2.60),
+                (0.56 + 0.05 * i, 1.08, 2.1),
+                (0.66, 1.0, z - 0.12),
+                (0.92, 0.98, z),
+            ],
+            0.009,
+            0.16,
+            8,
+        )
+        K.mat("tubing")
+        turn(
+            K,
+            [(-0.06, 0.02), (0.0, 0.02), (0.0, 0.045), (0.06, 0.045), (0.08, 0.03)],
+            (0.98, 0.98, z),
+            unit(V(1, -0.6, 0.35)),
+            20,
+        )
+    strut(K, (1.06, 1.02, 1.3), (1.06, 1.02, 2.55), 0.05)
+    # thin pipes and conduits
+    K.mat("tubing")
+    bent(K, [(0.70, 1.1, 3.3), (0.70, 1.1, 0.62), (0.85, 1.1, 0.52), (1.9, 1.1, 0.52)], 0.034, 0.14, 16)
+    K.mat("castG")
+    rbox(K, (0.70, 1.09, 1.42), (0.12, 0.1, 0.07), 0.006)
+    for i in range(2):
+        x = -0.45 - 0.14 * i
+        K.mat("castG")
+        bent(
+            K, [(x, 1.75, 3.1), (x, 1.75, 2.75), (x - 0.20, 1.7, 2.35), (x - 0.20, 1.7, 0.05)], 0.024, 0.3, 12
+        )
+    K.tube((-2.0, 1.6, 3.42), (2.0, 1.6, 3.42), 0.021, 10)
+    K.tube((-2.0, 2.0, 2.72), (2.0, 2.0, 2.72), 0.021, 10)
+    K.mat("tubing")
+    for i in range(3):
+        bent(
+            K,
+            [
+                (1.18, 0.98, 1.8 - 0.1 * i),
+                (1.30, 0.98, 1.8 - 0.1 * i),
+                (1.30 + 0.05 * i, 0.98, 1.32),
+                (1.52, 0.98, 1.28 - 0.04 * i),
+                (1.52, 0.98, 0.3),
+            ],
+            0.007,
+            0.05,
+            8,
+        )
+    # lower bend and pots
+    lagged(K, [(1.7, 1.3, 0.98), (0.95, 1.3, 0.98), (0.45, 1.3, 0.70), (0.38, 1.3, 0.05)], 0.165, 0.45, n=30)
+    padded(K, (-1.45, 1.2, 0.35), Z, 0.24, 0.42, 25)
+    K.mat("steelD")
+    turn(K, [(0, 0.26), (0.03, 0.26), (0.03, 0.15), (0.32, 0.15)], (-1.45, 1.2, 0.04), Z, 24)
+    K.mat("tubing")
+    turn(K, [(0, 0.13), (0.62, 0.13)], (-0.35, 1.1, 0.04), Z, 24)
+    inside(K, parts.clamp_band, (-0.35, 1.1, 0.5), (0, 0, 1), k=0.13 / 0.25)
+    K.pipe([(-1.2, 1.2, 0.55), (-0.75, 1.15, 0.55), (-0.35, 1.1, 0.78), (-0.35, 1.1, 0.6)], 0.05, 14)
+    inside(K, parts.gate_valve, (-0.9, 1.17, 0.55), (1, -0.1, 0), (0, 0, 1), k=0.55)
+    strut(K, (1.62, 0.7, 0.05), (1.62, 0.7, 1.6), 0.045)
+    strut(K, (-1.85, 0.7, 0.05), (-1.85, 0.7, 2.2), 0.045)
+    inside(K, parts.junction_box, (-1.85, 0.675, 1.55), (0, -1, 0), k=0.9)
+    inside(K, parts.junction_box, (1.62, 0.675, 1.35), (0, -1, 0), k=0.6)
+    flood(K, (0.52, 1.3, 3.80), (0, -1, -0.4))
+
+
+@part
+def leg_door(K, w=3.1):
+    """Armoured leaf of a leg room: hinge at x = 0, outside at y = 0, inside towards +y. Inside: rows of plug
+    welds, six latch dogs on a rod, handle, hooks; outside: two rails, handle; lifting eyes on top."""
+    h, t = 3.92, 0.17
+    K.mat("white")
+    rbox(K, (w / 2, t / 2, h / 2), (w, t, h), 0.02)
+    rbox(K, (0.09, t + 0.03, h / 2), (0.16, 0.07, h - 0.02), 0.012)  # folded edge at the hinge
+    K.mat("grey")
+    for z in (1.2, 2.55):
+        rbox(K, (w / 2, -0.012, z), (w - 0.12, 0.03, 0.05), 0.004)
+    for x in np.linspace(0.35, w - 0.55, 6):
+        for z in np.linspace(0.2, h - 0.2, 12):
+            turn(K, [(0, 0.022), (0.004, 0.022), (0.006, 0.014)], (x, t, z), Y, 8)
+    # dogs with their guides on the free edge
+    x = w - 0.24
+    K.mat("grey")
+    rbox(K, (x, t + 0.012, h / 2), (0.17, 0.026, h - 0.3), 0.004)
+    K.mat("tubing").tube((x, t + 0.075, 0.25), (x, t + 0.075, h - 0.25), 0.014, 12)
+    for z in np.linspace(0.32, h - 0.32, 6):
+        K.mat("castG")
+        for e in (-0.05, 0.05):
+            rbox(K, (x, t + 0.065, z + e), (0.10, 0.09, 0.022), 0.004)
+        K.mat("steelD")
+        rbox(K, (x + 0.03, t + 0.075, z), (0.15, 0.05, 0.055), 0.008)
+        K.mat("rust")
+        turn(K, [(0, 0.022), (0.004, 0.022)], (x + 0.106, t + 0.075, z), X, 10)
+        K.mat("zinc")
+        for e in (-0.055, 0.055):
+            nut(K, (x - 0.065, t + 0.025, z + e), Y, 0.024, 0.4)
+    # handle: slanting lever, grip, hook and chain
+    K.mat("grey")
+    K.beam((x - 0.10, t + 0.06, 1.72), (x - 0.62, t + 0.06, 1.92), 0.035, 0.014, up=Y)
+    bent(
+        K,
+        [(x - 0.16, t, 1.30), (x - 0.16, t + 0.07, 1.30), (x - 0.16, t + 0.07, 1.66), (x - 0.16, t, 1.66)],
+        0.012,
+        0.03,
+        10,
+    )
+    torus(K, (x - 0.55, t + 0.035, 2.35), X, 0.045, 0.010, 18, 7)
+    for i in range(9):  # chain on its hook
+        torus(
+            K,
+            (x - 0.45 + 0.004 * (i % 2), t + 0.02, 2.28 - 0.045 * i),
+            X if i % 2 else Y,
+            0.022,
+            0.005,
+            12,
+            5,
+        )
+    bent(
+        K,
+        [(x - 0.1, 0, 1.55), (x - 0.1, -0.075, 1.55), (x - 0.1, -0.075, 2.0), (x - 0.1, 0, 2.0)],
+        0.014,
+        0.035,
+        10,
+    )
+    # hinges
+    for z in (0.45, 1.25, 2.05, 2.85, 3.55):
+        K.mat("steelD")
+        rbox(K, (0.03, -0.02, z), (0.20, 0.05, 0.26), 0.008)
+        K.tube((-0.02, -0.03, z - 0.17), (-0.02, -0.03, z + 0.17), 0.045, 18)
+        K.mat("zinc")
+        nut(K, (-0.02, -0.03, z + 0.17), Z, 0.05, 0.3)
+        for e in (-0.08, 0.08):
+            nut(K, (0.09, -0.045, z + e), -Y, 0.03, 0.3)
+    for x in (w * 0.36, w * 0.66):  # lifting eyes
+        inside(K, parts.lifting_lug, (x, t / 2, h), (1, 0, 0), (0, 0, 1), k=0.62, m="white")
+    K.mat("black").beam(
+        (w / 2, t + 0.004, 0.06), (w / 2 - 0.001, t + 0.004, 0.0), w * 0.96, 0.012, up=Y
+    )  # floor seal
