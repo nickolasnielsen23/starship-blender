@@ -39,6 +39,12 @@ COL.update(
         "weathered": (0.62, 0.58, 0.53),  # bare stainless headers, paler than "taupe"
         "motorgrey": (0.29, 0.31, 0.335),  # paint of the big motors
         "hoseR": (0.52, 0.15, 0.09),  # red braided seal hoses
+        "bronzed": (0.47, 0.41, 0.33),  # bare pipe tinted by the heat of its welds
+        "driveG": (0.33, 0.37, 0.41),  # grey bodies of the small valve drives
+        "driveRed": (0.27, 0.05, 0.06),  # drum drives of Pad 1
+        "lampG": (0.10, 0.42, 0.20),  # green signal lamps
+        "tag": (0.72, 0.52, 0.08),  # yellow tag plates
+        "laminate": (0.20, 0.13, 0.08),  # pressed layers of the pads under the rack
         "jacket": (0.08, 0.083, 0.09),  # black jacket of insulated pipes, streaked by dust and rain
         "foamedge": (0.60, 0.40, 0.12),  # yellow foam at the cut ends of the insulation
         "shelltan": (0.57, 0.51, 0.44),  # brown exchanger shells
@@ -54,6 +60,8 @@ materials.SURF.update(
         "flangegrey": _bare,
         "weathered": _bare,
         "motorgrey": materials.surf(0.34, 3, (0.06, 0.06, 0.06), 0.08, streak=0.08, part=(0.04, 0.0)),
+        "bronzed": materials.surf(0.38, 1.5, (0.2, 0.22, 0.25), 0.12, metal=0.6),
+        "driveG": materials.surf(0.45, 1.5, (0.08, 0.08, 0.08), 0.08),
         "jacket": materials.surf(0.6, 2, (0.35, 0.30, 0.25), 0.1, streak=0.5, part=(0.25, 0.05)),
         "hoseR": materials.surf(0.55, 0.6, (0.12, 0.12, 0.12), 0.08),
         "conduit": materials.surf(0.55, 1.5, (0.08, 0.08, 0.08), 0.08, streak=0.06),
@@ -72,10 +80,10 @@ def sub(K, what, at, x=(1, 0, 0), z=(0, 0, 1), k=1.0, **look):
     M = np.eye(4)
     M[:3, :3] = np.array([x, np.cross(z, x), z]).T * k
     M[:3, 3] = at
-    T = K.T
+    T, cur = K.T, K.cur
     K.T = T @ M
     what.draw(K, **look)
-    K.T = T
+    K.T, K.cur = T, cur  # the colour in use stays as it was
 
 
 def hexnut(K, p, d, w, stick=0.5):
@@ -1883,3 +1891,958 @@ def run_frame(K, half=0.5, tops=(2.45, 3.45), h=3.7):
             seat(K, (s * (half - 0.08), 0, z - 0.07), (-s, 0, 0), 0.12, 0.1)
     for a, b, y in ((-1, 1, -0.05), (1, -1, 0.05)):
         braced(K, (a * (half - 0.06), y, 0.35), (b * (half - 0.06), y, tops[0] - 0.3), 0.06, 0.2)
+
+
+# ---- Pad 1: drives, valve units and frames
+
+
+@part
+def cap(K, m="flangegrey", bolts=8):
+    """Blind flange for small pipes: frame of parts.blind (pipe of R = 0.25 that ends at x = 0), a fifth of its
+    faces."""
+    K.mat(m)
+    turn(K, [(-0.09, 0.25), (-0.065, 0.31), (-0.06, 0.41), (-0.004, 0.43), (-0.004, 0.3)], n=22)
+    turn(
+        K,
+        [
+            (0.004, 0.3),
+            (0.004, 0.43),
+            (0.055, 0.43),
+            (0.065, 0.415),
+            (0.066, 0.3),
+            (0.074, 0.29),
+            (0.074, 0.002),
+        ],
+        n=22,
+    )
+    K.mat("zinc")
+    bolted(K, (0, 0, 0), X, 0.365, bolts, 0.066, 0.06, 0.4)
+
+
+@part
+def small_ball(K, m="castG"):
+    """Flanged ball valve for small pipes: frame and size of parts.ball_body (R = 0.1 along x, pad at z = 0.2),
+    with plain nuts."""
+    K.mat(m)
+    ends = [
+        (0.168, 0.1),
+        (0.168, 0.17),
+        (0.142, 0.17),
+        (0.14, 0.118),
+        (0.1, 0.125),
+        (0.06, 0.15),
+        (0.05, 0.172),
+        (0.03, 0.172),
+    ]
+    turn(K, [(-x, r) for x, r in ends] + ends[::-1], n=22)
+    turn(K, [(0.1, 0.06), (0.16, 0.05), (0.186, 0.05)], (-0.045, 0, 0), Z, 12)
+    rbox(K, (-0.045, 0, 0.193), (0.13, 0.13, 0.014), 0.002)
+    K.mat("zinc")
+    for s in (-1, 1):
+        for i in range(8):
+            a = math.pi * (i + 0.5) / 4
+            hexnut(K, (s * 0.142, 0.145 * math.cos(a), 0.145 * math.sin(a)), -X * s, 0.03, 0)
+            hexnut(K, (s * 0.168, 0.145 * math.cos(a), 0.145 * math.sin(a)), X * s, 0.03, 0)
+    K.mat("label")
+    plate(K, (0.03, -0.173, 0.0), X * 0.02, Z * 0.014, -Y, 0.002)
+
+
+@part
+def small_gate(K, m="castG", wheel_m="blue"):
+    """Flanged gate valve for small pipes: size of parts.gate_valve (R = 0.1, 0.4 m along x, stem along z), with
+    plain nuts, yoke, rising stem and handwheel."""
+    K.mat(m)
+    ends = [(0.2, 0.1), (0.2, 0.17), (0.174, 0.17), (0.172, 0.12), (0.1, 0.118)]
+    turn(K, [(-x, r) for x, r in ends] + ends[::-1], n=20)
+    turn(
+        K,
+        [
+            (0.0, 0.105),
+            (0.12, 0.1),
+            (0.15, 0.1),
+            (0.152, 0.14),
+            (0.196, 0.14),
+            (0.2, 0.09),
+            (0.25, 0.05),
+            (0.27, 0.04),
+        ],
+        n=18,
+        d=Z,
+    )
+    for s in (-1, 1):
+        K.beam((0, s * 0.045, 0.24), (0, s * 0.06, 0.44), 0.035, 0.016)
+    rbox(K, (0, 0, 0.45), (0.05, 0.15, 0.03), 0.004)
+    K.mat("tubing").tube((0, 0, 0.25), (0, 0, 0.62), 0.013, 8)
+    K.mat("zinc")
+    for s in (-1, 1):
+        for i in range(8):
+            a = math.pi * (i + 0.5) / 4
+            hexnut(K, (s * 0.2, 0.145 * math.cos(a), 0.145 * math.sin(a)), X * s, 0.03, 0)
+    for i in range(6):
+        a = math.pi * (i + 0.5) / 3
+        hexnut(K, (0.12 * math.cos(a), 0.12 * math.sin(a), 0.196), Z, 0.026, 0.4)
+    K.mat(wheel_m)
+    parts.torus(K, (0, 0, 0.5), Z, 0.15, 0.011, 20, 6)
+    turn(K, [(0.475, 0.03), (0.515, 0.026)], n=10, d=Z)
+    for i in range(5):
+        a = math.tau * i / 5
+        K.tube((0, 0, 0.495), (0.15 * math.cos(a), 0.15 * math.sin(a), 0.5), 0.007, 5)
+
+
+def sheath(K, pts, r=0.021, bend=0.12):
+    """Seal hose in its loose brown-red sheath, with a steel clip and a screwed end at both ends."""
+    K.mat("hoseR")
+    bent(K, pts, r, bend, 10, 5)
+    for a, b in ((pts[0], pts[1]), (pts[-1], pts[-2])):
+        d = unit(V(*b) - V(*a))
+        K.mat("zinc")
+        turn(K, [(0.012, r * 1.02), (0.012, r * 1.18), (0.03, r * 1.18), (0.03, r * 1.02)], a, d, 12)
+        turn(K, [(-0.035, r * 0.75), (-0.012, r * 0.95), (0.004, r * 0.95)], a, d, 6)
+
+
+@part
+def cap_drive(K, m="orange"):
+    """Rack-and-pinion drive with a grey body along x (0.62 m), round coloured caps on its ends and a grey switch
+    box on top. Origin on the stem's axis in the middle of the body; foot at z = -0.27."""
+    K.mat("driveG")
+    rbox(K, (0, 0, 0), (0.4, 0.2, 0.21), 0.02)
+    for z in (-0.075, 0.0, 0.075):
+        for y in (-0.103, 0.103):
+            rbox(K, (0, y, z), (0.38, 0.012, 0.022), 0.003)
+    K.mat(m)
+    cap = [(0, 0.125), (0.05, 0.13), (0.085, 0.13), (0.1, 0.118), (0.1, 0.085), (0.108, 0.08), (0.108, 0.002)]
+    for s in (-1, 1):
+        turn(K, cap, X * s * 0.2, X * s, 22)
+    K.mat("zinc")
+    for s in (-1, 1):
+        for a in range(0, 360, 60):
+            o = V(0, math.cos(math.radians(a)), math.sin(math.radians(a)))
+            hexnut(K, X * s * 0.298 + o * 0.1, X * s, 0.02, 0.4)
+    K.mat("castG")  # bracket and stem
+    for y in (-0.062, 0.062):
+        rbox(K, (0, y, -0.185), (0.12, 0.012, 0.16), 0.002)
+    for z in (-0.262, -0.112):
+        rbox(K, (0, 0, z), (0.16, 0.15, 0.016), 0.003)
+    K.mat("tubing").tube((0, 0, -0.27), (0, 0, -0.1), 0.02, 10)
+    K.tube((0, 0, 0.1), (0, 0, 0.17), 0.018, 10)
+    rbox(K, (0, 0, 0.115), (0.13, 0.09, 0.012), 0.002)
+    K.mat("driveG")
+    box = [(0.165, 0.002), (0.165, 0.062), (0.18, 0.075), (0.27, 0.07), (0.285, 0.055), (0.287, 0.002)]
+    turn(K, box, d=Z, n=18)
+    K.mat("tag")
+    for x in (-0.11, 0.09):
+        plate(K, (x, -0.111, 0.045), X * 0.055, Z * 0.013, -Y, 0.002)
+    K.mat("label")
+    plate(K, (-0.1, -0.111, -0.04), X * 0.04, Z * 0.022, -Y, 0.002)
+    K.mat("castG")  # solenoid valve on the front with its tubing
+    rbox(K, (0.02, -0.14, -0.06), (0.12, 0.05, 0.05), 0.005)
+    rbox(K, (0.02, -0.175, -0.02), (0.045, 0.045, 0.1), 0.005)
+    K.mat("tubing")
+    line(
+        K,
+        [(0.08, -0.15, -0.045), (0.24, -0.16, -0.045), (0.24, -0.16, -0.085), (0.08, -0.15, -0.085)],
+        0.008,
+        0.018,
+    )
+    line(K, [(-0.04, -0.15, -0.06), (-0.12, -0.15, -0.06), (-0.12, -0.15, -0.26)], 0.008, 0.03)
+    a = [
+        (-0.06, -0.03, 0.22),
+        (-0.2, -0.1, 0.25),
+        (-0.36, -0.14, 0.12),
+        (-0.33, -0.17, -0.12),
+        (-0.05, -0.2, -0.1),
+    ]
+    sheath(K, a, 0.02, 0.1)
+    sheath(
+        K,
+        [(0.07, 0.03, 0.22), (0.2, 0.12, 0.24), (0.3, 0.2, 0.0), (0.24, 0.2, -0.3), (0.05, 0.13, -0.23)],
+        0.02,
+        0.1,
+    )
+    K.mat("grey")
+    rbox(K, (0.0, 0.105, -0.2), (0.09, 0.075, 0.09), 0.006)
+
+
+def wheel(K, c, d, r, m="red"):
+    """Small handwheel of radius r at c on a stem along d."""
+    T, M = K.T, np.eye(4)
+    d = unit(V(*d))
+    u = unit(np.cross(d, Z)) if abs(d[2]) < 0.9 else X
+    M[:3, :3] = np.array([u, np.cross(d, u), d]).T
+    M[:3, 3] = c
+    K.T = T @ M
+    parts.handwheel(K, (0, 0, 0), r, 0.006, 5, m)
+    K.T = T
+
+
+def capped(K, c, d, r, m="orange", up=(0, 0, 1), turned=False, k=None):
+    """Flanged ball valve with a cap_drive on a pipe of radius r along d; turned = drive across the pipe."""
+    c, d, up = V(*c), unit(V(*d)), unit(V(*up))
+    q = r / 0.1
+    k = k or min(1.0, max(0.5, 0.75 * q))
+    sub(K, small_ball, c, d, up, q)
+    at = c + (up * 0.2 - d * 0.045) * q + up * 0.27 * k
+    sub(K, cap_drive, at, np.cross(up, d) if turned else d, up, k, m=m)
+
+
+def positioner(K, z=0.15):
+    """Positioner on a drive's top at height z, with a black round head, gauge, tag and two sheathed hoses."""
+    T, M = K.T, np.eye(4)
+    M[2, 3] = z - 0.15
+    K.T = T @ M
+    K.mat("driveG")
+    rbox(K, (-0.02, 0, 0.21), (0.17, 0.15, 0.13), 0.012)
+    K.mat("dark")
+    head = [(0, 0.07), (0.02, 0.085), (0.13, 0.085), (0.15, 0.07), (0.155, 0.002)]
+    turn(K, head, (-0.02, -0.075, 0.23), -Y, 20)
+    K.mat("tubing")
+    small_gauge(K, (0.04, 0, 0.275), Z, (0, -1, 0.2), 0.028)
+    K.mat("tubing")
+    line(
+        K,
+        [(0.06, 0.05, 0.24), (0.2, 0.09, 0.24), (0.2, 0.17, 0.2), (0.2, 0.17, -0.2), (0.07, 0.13, -0.2)],
+        0.008,
+        0.04,
+    )
+    sheath(
+        K,
+        [
+            (-0.09, 0.06, 0.24),
+            (-0.3, 0.16, 0.28),
+            (-0.4, 0.24, -0.1),
+            (-0.3, 0.22, -0.5),
+            (-0.06, 0.16, -0.36),
+        ],
+        0.023,
+        0.14,
+    )
+    sheath(
+        K,
+        [
+            (-0.08, 0.0, 0.26),
+            (-0.24, -0.1, 0.44),
+            (-0.5, -0.24, 0.15),
+            (-0.4, -0.24, -0.45),
+            (-0.07, -0.16, -0.36),
+        ],
+        0.023,
+        0.14,
+    )
+    K.mat("grey")
+    for y in (-0.15, 0.15):  # gland boxes on the bracket
+        rbox(K, (0, y, -0.33), (0.12, 0.08, 0.14), 0.008)
+    K.mat("tag")
+    plate(K, (0, -0.192, -0.31), X * 0.045, Z * 0.012, -Y, 0.002)
+    K.T = T
+
+
+@part
+def drum_drive(K, m="driveRed"):
+    """Diaphragm drive as on the big valves of Pad 1: round bolted drum along +x with a three-cornered lifting
+    lug, yoke box, short cylinder behind, positioner, looping hoses. Origin on the stem's axis at the height of
+    the drum's axis; foot at z = -0.42."""
+    K.mat(m)
+    rbox(K, (0, 0, 0), (0.3, 0.26, 0.3), 0.02)
+    front = [
+        (0.182, 0.3),
+        (0.182, 0.335),
+        (0.2, 0.335),
+        (0.21, 0.3),
+        (0.31, 0.28),
+        (0.345, 0.2),
+        (0.36, 0.07),
+    ]
+    back = [(0, 0.12), (0.03, 0.2), (0.05, 0.28), (0.15, 0.3), (0.16, 0.335), (0.178, 0.335), (0.178, 0.3)]
+    turn(K, back, (0.15, 0, 0), X, 36)
+    turn(K, [*front, (0.4, 0.06), (0.4, 0.002)], (0.15, 0, 0), X, 36)
+    turn(K, [(0, 0.1), (0.3, 0.1), (0.31, 0.12), (0.34, 0.12), (0.35, 0.03)], (-0.15, 0, 0), -X, 22)
+    outline(K, [(0.33, 0.12, 0.3), (0.33, 0.03, 0.46), (0.33, -0.03, 0.46), (0.33, -0.12, 0.3)], X, 0.02)
+    K.mat("zinc")
+    bolted(K, (0.33, 0, 0), X, 0.318, 24, 0.021, 0.024, 0.4)
+    turn(K, [(-0.012, 0.024), (0.012, 0.024)], (0.33, 0, 0.42), X, 12)
+    K.mat("castG")
+    for y in (-0.1, 0.1):
+        rbox(K, (0, y, -0.28), (0.18, 0.018, 0.27), 0.003)
+    rbox(K, (0, 0, -0.41), (0.24, 0.24, 0.02), 0.003)
+    K.mat("tubing").tube((0, 0, -0.42), (0, 0, -0.14), 0.032, 12)
+    K.mat("tag")
+    plate(K, (-0.02, -0.131, -0.02), X * 0.06, Z * 0.014, -Y, 0.003)
+    positioner(K)
+
+
+@part
+def can_drive(K, m="orange"):
+    """Large double drive: grey ribbed middle and a tapered coloured can on either side along x, 1.5 m long.
+    Origin on the stem's axis at the height of its axis; foot at z = -0.42."""
+    K.mat("driveG")
+    ring = [
+        (-0.17, 0.2),
+        (-0.17, 0.25),
+        (-0.14, 0.25),
+        (-0.13, 0.22),
+        (0.13, 0.22),
+        (0.14, 0.25),
+        (0.17, 0.25),
+    ]
+    turn(K, [*ring, (0.17, 0.2)], n=30)
+    for a in range(0, 360, 30):
+        o = V(0, math.cos(math.radians(a)), math.sin(math.radians(a)))
+        K.beam(o * 0.232 - X * 0.13, o * 0.232 + X * 0.13, 0.014, 0.03, up=o)
+    rbox(K, (0, 0, 0.18), (0.2, 0.18, 0.1), 0.01)
+    K.mat(m)
+    can = [(0, 0.25), (0.03, 0.25), (0.035, 0.235), (0.3, 0.232), (0.46, 0.21), (0.545, 0.17), (0.575, 0.1)]
+    for s in (-1, 1):
+        turn(K, [*can, (0.58, 0.002)], X * s * 0.172, X * s, 32)
+        for a in range(15, 375, 60):
+            o = V(0, math.cos(math.radians(a)), math.sin(math.radians(a)))
+            K.beam(X * s * 0.2 + o * 0.238, X * s * 0.46 + o * 0.226, 0.03, 0.018, up=o)
+    K.mat("zinc")
+    for a in range(15, 375, 30):
+        o = V(0, math.cos(math.radians(a)), math.sin(math.radians(a)))
+        for s in (-1, 1):
+            hexnut(K, X * s * 0.14 + o * 0.238, -X * s, 0.024, 0.6)
+    K.mat("castG")
+    for y in (-0.1, 0.1):
+        rbox(K, (0, y, -0.31), (0.18, 0.018, 0.2), 0.003)
+    for z in (-0.41, -0.22):
+        rbox(K, (0, 0, z), (0.24, 0.24, 0.02), 0.003)
+    K.mat("tubing").tube((0, 0, -0.42), (0, 0, -0.2), 0.032, 12)
+    positioner(K, 0.23)
+
+
+@part
+def post_splice(K, w=0.14):
+    """Bolted joint of a square post (z): two plates that stick out on all sides, four through bolts."""
+    K.mat("black")
+    for s in (-1, 1):
+        rbox(K, (0, 0, s * 0.014), (w + 0.18, w + 0.03, 0.025), 0.004)
+    K.mat("zinc")
+    for x in (-1, 1):
+        for y in (-1, 1):
+            for s in (-1, 1):
+                hexnut(K, (x * (w / 2 + 0.05), y * (w / 2 - 0.02), s * 0.0265), Z * s, 0.03, 0.7)
+
+
+@part
+def pod_frame(K, a=2.0, b=2.0, h=2.0, w=0.13, mid=0.0):
+    """Open frame of square tube over a group of valves: a along x, b along y from its corner on the ground; foot
+    plates, bolted joints in the posts; mid = height of a second ring of rails."""
+    xs = np.linspace(w / 2, a - w / 2, max(2, round(a / 2.2) + 1))
+    ys = np.linspace(w / 2, b - w / 2, max(2, round(b / 2.4) + 1))
+    for x, y in [(x, y) for x in xs for y in ys if x in (xs[0], xs[-1]) or y in (ys[0], ys[-1])]:
+        K.mat("black").beam((x, y, 0), (x, y, h + 0.1), w, w)
+        rbox(K, (x, y, 0.01), (w + 0.16, w + 0.16, 0.02), 0.003)
+        rbox(K, (x, y, h + 0.105), (w + 0.02, w + 0.02, 0.012), 0.002)
+        K.mat("zinc")
+        for i in (-1, 1):
+            for j in (-1, 1):
+                hexnut(K, (x + i * (w / 2 + 0.045), y + j * (w / 2 + 0.045), 0.02), Z, 0.026, 0.7)
+        sub(K, post_splice, (x, y, h - 0.24), w=w)
+    for z in (h - 0.02, mid) if mid else (h - 0.02,):
+        for y in (ys[0], ys[-1]):
+            K.mat("black").beam((xs[0], y, z), (xs[-1], y, z), 0.1, 0.1)
+        for x in xs if z > mid else (xs[0], xs[-1]):
+            K.mat("black").beam((x, ys[0], z), (x, ys[-1], z), 0.1, 0.1)
+    K.mat("earthstrap").beam((w + 0.003, w / 2, 0.03), (w + 0.003, w / 2, 0.5), 0.03, 0.004, up=X)
+
+
+@part
+def strainer_y(K, m="flangegrey"):
+    """Small slanted strainer body on a pipe of 0.075 m along x."""
+    K.mat(m)
+    turn(K, [(-0.13, 0.076), (-0.1, 0.09), (0.08, 0.09), (0.12, 0.076)], n=18)
+    c, d = V(-0.06, 0, 0), unit(V(0.7, 0, -0.7))
+    leg = [(0, 0.075), (0.2, 0.075), (0.2, 0.11), (0.225, 0.11), (0.226, 0.03), (0.25, 0.03), (0.25, 0.002)]
+    turn(K, leg, c, d, 18)
+    K.mat("zinc")
+    for i in range(6):
+        o = unit(np.cross(d, Y)) * math.cos(i * 1.047) + Y * math.sin(i * 1.047)
+        hexnut(K, c + d * 0.225 + o * 0.093, d, 0.02, 0.5)
+
+
+@part
+def pipe_clip(K, wide=0.36, m="flangegrey"):
+    """Two-part pipe clamp with bolted ears round a pipe of R = 0.1 along x; the ears point along y."""
+    K.mat(m)
+    band(K, (0, 0, 0), X, 0.101, 0.03, 0.012, 22)
+    for s in (-1, 1):
+        for z in (-0.009, 0.009):
+            rbox(K, (0, s * (wide / 2 - 0.03), z), (0.055, 0.08, 0.012), 0.002)
+    K.mat("zinc")
+    for s in (-1, 1):
+        for e in (-1, 1):
+            hexnut(K, (0, s * (wide / 2 - 0.025), e * 0.015), Z * e, 0.026, 0.6)
+
+
+@part
+def loop_set(K, m="weathered", top=1.42):
+    """Bare pipe loop of a valve group, 0.7 m wide and 1.9 m deep: low run with a valve, bend up, upper run back
+    to the front with a second valve; blind flanges look to the front (-y). Origin at the front on the ground."""
+    r, low = 0.075, 0.5
+    K.mat(m)
+    piped(K, [(0, 0.05, low), (0, 1.62, low), (0, 1.62, top), (0, 0.05, top)], r, 0.17, 18, 7)
+    for z in (low, top):
+        sub(K, cap, (0, 0.02, z), -Y, Z, 0.3, m="flangegrey", bolts=8)
+        sub(K, joint, (0, 1.28, z), Y, Z, 0.75)
+    capped(K, (0, 0.8, low), Y, r, "orange", k=0.6)
+    capped(K, (0, 0.6, top), Y, r, "orange", k=0.6, turned=True)
+    sub(K, strainer_y, (0, 1.02, top), Y)
+    sub(K, pipe_clip, (0, 1.62, 0.95), Z, Y, 0.75)
+    # small bypass with a hand valve, drain, vent with a gauge
+    K.mat("tubing")
+    piped(K, [(0.05, 0.3, low), (0.26, 0.3, low), (0.26, 0.3, top), (0.05, 0.3, top)], 0.022, 0.07, 12, 5)
+    turn(K, [(r - 0.01, 0.028), (r + 0.05, 0.024), (r + 0.1, 0.02)], (0, 1.45, low), -Z, 12)
+    turn(K, [(r - 0.01, 0.028), (r + 0.05, 0.024), (r + 0.08, 0.02)], (0, 1.45, top), Z, 12)
+    K.tube((0, 1.45, low - r - 0.2), (0, 1.45, 0.02), 0.018, 10)
+    line(
+        K,
+        [(-r, 1.62, 1.12), (-r - 0.12, 1.62, 1.12), (-r - 0.12, 1.5, 1.12), (-r - 0.12, 1.5, 0.2)],
+        0.011,
+        0.04,
+    )
+    sub(K, small_gate, (0.26, 0.3, 0.95), Z, X, 0.22)
+    sub(K, parts.lever_valve, (0, 1.45, low - r - 0.15), -Z, Y)
+    sub(K, parts.gauge, (0, 1.45, top + r + 0.06), -Y)
+    for y in (0.36, 1.42):
+        goal_post(K, y, -0.24, 0.24 if y > 1 else 0.38, low - r, 0, 0.08)
+        sub(K, parts.u_bolt, (0, y, low), Y, k=0.75)
+    goal_post(K, 1.13, -0.24, 0.24, top - r, 0, 0.08)
+    sub(K, parts.u_bolt, (0, 1.13, top), Y, k=0.75)
+
+
+@part
+def drum_set(K, m="weathered", top=2.2, can=False):
+    """Big valve of a valve group, 1 m wide and 1.9 m deep: pipe of 0.22 m from a blind flange at the front
+    through the valve with its large drive, bend up into a header whose middle is at z = top, a side branch with a
+    small drive. Origin at the front on the ground."""
+    r, z = 0.11, 0.62
+    K.mat(m)
+    piped(K, [(0, 0.05, z), (0, 1.6, z), (0, 1.6, top)], r, 0.24, 22, 8)
+    turn(K, [(0.1, 0.17), (0.14, 0.155), (0.17, r)], (0, 1.6, top), -Z, 22)
+    sub(K, cap, (0, 0.02, z), -Y, Z, 0.44, m="flangegrey", bolts=12)
+    sub(K, parts.ball_body, (0, 0.72, z), Y, Z, 1.1)
+    k = 0.72 if can else 0.9
+    sub(K, can_drive if can else drum_drive, (0, 0.67, z + 0.22 + 0.42 * k), Y if can else X, Z, k)
+    sub(K, joint, (0, 1.2, z), Y, Z, 1.1)
+    sub(K, joint, (0, 1.6, 1.5), Z, X, 1.1)
+    sub(K, pipe_clip, (0, 1.6, 1.12), Z, Y, 1.1)
+    # side branch
+    K.mat(m)
+    turn(K, [(0.09, 0.09), (0.13, 0.075), (0.15, 0.05)], (0, 0.33, z), X, 18)
+    piped(K, [(0.1, 0.33, z), (0.42, 0.33, z), (0.42, 1.5, z), (0.42, 1.5, 0.02)], 0.05, 0.12, 16, 6)
+    capped(K, (0.42, 0.85, z), Y, 0.05, "orange", k=0.5)
+    sub(K, joint, (0.42, 1.18, z), Y, Z, 0.5)
+    sub(K, joint, (0.42, 1.5, 0.2), Z, X, 0.5)
+    # small line with a lever valve on the riser, instrument tubing
+    K.mat("tubing")
+    turn(K, [(0.1, 0.04), (0.2, 0.036)], (0, 1.6, 1.85), -Y, 14)
+    line(
+        K,
+        [(0, 1.4, 1.85), (0.0, 1.33, 1.85), (0.0, 1.33, 1.7), (-0.2, 1.33, 1.7), (-0.2, 1.33, 0.3)],
+        0.01,
+        0.05,
+    )
+    sub(K, parts.lever_valve, (0, 1.38, 1.85), -Y, Z)
+    for y in (0.28, 1.05):
+        goal_post(K, y, -0.27, 0.55, z - r, 0, 0.1)
+        sub(K, parts.u_bolt, (0, y, z), Y, k=1.1)
+
+
+@part
+def standpipe(K, h=3.0, r=0.19, out=0.15, m="taupe"):
+    """Bare upright pipe of Pad 1: ring flange at the foot, blind flange low on its front (-y), small nozzles with
+    gauge and drain, weld seam, studded flange pair above, cone to the radius `out` at the top z = h."""
+    cone = h - 0.55
+    K.mat(m)
+    turn(K, [(0.03, r), (cone - 0.35, r)], n=26, d=Z)
+    turn(K, [(cone - 0.2, r), (cone, r), (h - 0.2, out), (h, out)], n=26, d=Z)
+    bead(K, (0, 0, cone), Z, r, 26)
+    bead(K, (0, 0, h - 0.2), Z, out, 22)
+    if h > 2.6:
+        bead(K, (0, 0, 1.35), Z, r, 26)
+    turn(K, [(r - 0.03, 0.12), (r + 0.01, 0.105), (r + 0.16, 0.1)], (0, 0, 0.45), -Y, 20)
+    sub(K, cap, (0, -r - 0.18, 0.45), -Y, Z, 0.4, m="flangegrey", bolts=8)
+    sub(K, pair, (0, 0, cone - 0.28), Z, X, r / 0.25, bolts=16)
+    K.mat("flangegrey")
+    turn(K, [(0, r + 0.12), (0.028, r + 0.12), (0.03, r + 0.02), (0.06, r)], n=30, d=Z)
+    K.mat("zinc")
+    for i in range(12):
+        a = 2 * math.pi * i / 12
+        hexnut(K, ((r + 0.08) * math.cos(a), (r + 0.08) * math.sin(a), 0.028), Z, 0.032, 0.8)
+    K.mat("tubing")
+    for a, z in ((0, 0.95), (180, 0.95), (0, 1.45)):
+        o = V(math.cos(math.radians(a)), 0, 0)
+        turn(K, [(r - 0.01, 0.032), (r + 0.04, 0.026), (r + 0.09, 0.02)], Z * z, o, 12)
+        sub(K, parts.lever_valve, o * (r + 0.14) + Z * z, o, Z)
+    line(K, [(r + 0.19, 0, 0.95), (r + 0.3, 0, 0.95), (r + 0.3, 0, 0.03)], 0.016, 0.06)
+    sub(K, parts.gauge, (r + 0.19, 0, 1.45), -Y)
+    K.mat("tag")
+    plate(K, (0, -r - 0.002, 1.75), X * 0.07, Z * 0.016, -Y, 0.002)
+
+
+@part
+def riser_cage(K, h=4.5, w=1.16, d=1.06):
+    """Ladder-like frame of square tube round an insulated riser: four posts with foot plates, rungs, joints."""
+    e, f = w / 2 - 0.08, d / 2 - 0.08
+    for x in (-e, e):
+        for y in (-f, f):
+            K.mat("black").beam((x, y, 0), (x, y, h), 0.16, 0.16)
+            rbox(K, (x, y, 0.012), (0.34, 0.34, 0.024), 0.004)
+            rbox(K, (x, y, h + 0.006), (0.18, 0.18, 0.012), 0.002)
+            K.mat("zinc")
+            for i in (-1, 1):
+                for j in (-1, 1):
+                    hexnut(K, (x + i * 0.125, y + j * 0.125, 0.024), Z, 0.03, 0.7)
+            for z in (h * 0.45, h - 0.4):
+                sub(K, post_splice, (x, y, z), w=0.16)
+    for z in (h * 0.25, h * 0.62, h - 0.12):
+        K.mat("black")
+        for y in (-f, f):
+            K.beam((-e, y, z), (e, y, z), 0.11, 0.11)
+        for x in (-e, e):
+            K.beam((x, -f, z), (x, f, z), 0.11, 0.11)
+    K.mat("yellow")
+    plate(K, (-e - 0.081, -f, 1.12), Y * 0.078, Z * 0.37, -X, 0.002)
+
+
+@part
+def drain_loop(K, m="weathered", top=2.88, r=0.085):
+    """Bare drain from a manifold at z = top above the front: slanting over, down, back to the front with a
+    valve and a small bypass. Origin on the ground under the manifold; the loop lies behind it (+y)."""
+    low = 0.62
+    K.mat(m)
+    turn(K, [(0.1, 0.13), (0.15, 0.11), (0.18, r)], (0, 0, top), -Z, 18)
+    path = [(0, 0, top - 0.1), (0, 0, top - 0.45), (0, 0.6, top - 0.8), (0, 0.6, low), (0, -0.3, low)]
+    piped(K, path, r, 0.2, 18, 7)
+    sub(K, joint, (0, 0.6, 1.55), Z, X, 0.85)
+    sub(K, cap, (0, -0.33, low), -Y, Z, 0.34, m="flangegrey", bolts=8)
+    capped(K, (0, 0.12, low), Y, r, "orange", k=0.6)
+    K.mat("tubing")
+    line(
+        K,
+        [(0.06, 0.6, 1.2), (0.17, 0.6, 1.2), (0.17, 0.6, 0.85), (0.17, 0.35, 0.8), (0.17, 0.35, 0.02)],
+        0.014,
+        0.05,
+    )
+    sub(K, parts.lever_valve, (0.17, 0.6, 1.0), Z, X)
+    goal_post(K, 0.36, -0.2, 0.2, low - r, 0, 0.08)
+    sub(K, parts.u_bolt, (0, 0.36, low), Y, k=0.85)
+
+
+@part
+def filling_unit(K):
+    """Filling station of the loading yard: 1.5 m along x, front to -y. Black posts of square tube, two valves
+    with grey drives and round orange caps, S-shaped pipes down to a flange on the ground, a panel with two small
+    hand valves with blue wheels, a tall post for the hoses."""
+    w = 0.13
+    feet = ((0, 0, 1.9), (0.75, 0, 1.75), (1.5, 0, 1.9), (0, 0.6, 1.75), (1.5, 0.6, 1.75), (1.7, 0.1, 2.6))
+    for x, y, h in feet:
+        K.mat("black").beam((x, y, 0), (x, y, h), w, w)
+        rbox(K, (x, y, 0.008), (w + 0.1, w + 0.1, 0.016), 0.002)
+        rbox(K, (x, y, h + 0.005), (w + 0.01, w + 0.01, 0.01), 0.002)
+        K.mat("zinc")
+        for i in (-1, 1):
+            hexnut(K, (x + i * (w / 2 + 0.028), y - 0.05, 0.016), Z, 0.022, 0.6)
+        if h > 1.8:  # shackle at the top
+            parts.torus(K, (x, y - w / 2 - 0.01, h - 0.1), X, 0.035, 0.008, 12, 6)
+    K.mat("black")
+    for y, z in ((0, 0.86), (0.6, 0.86), (0.6, 1.3)):
+        K.beam((0, y, z), (1.5, y, z), 0.09, 0.12)
+    for x in (0, 1.5):
+        K.beam((x, 0, 0.3), (x, 0.6, 0.3), 0.08, 0.08)
+        K.beam((x, 0, 1.6), (x, 0.6, 1.6), 0.08, 0.08)
+    for z in (1.95, 2.4):
+        sub(K, post_splice, (1.7, 0.1, z), w=w)
+    for x0 in (0.12, 0.87):
+        z = 1.08
+        u, v = x0 + 0.46, x0 + 0.16
+        K.mat("bronzed")
+        path = [(x0 + 0.1, 0.3, z), (u, 0.3, z), (u, 0.3, 0.58), (v, 0.3, 0.58), (v, 0.3, 0.04)]
+        piped(K, path, 0.045, 0.1, 16, 7)
+        capped(K, (x0 + 0.2, 0.3, z), X, 0.05, "orange", k=0.5, turned=True)
+        sub(K, joint, (x0 + 0.33, 0.3, z), X, Z, 0.45)
+        sub(K, cap, (x0 + 0.07, 0.3, z), -X, Z, 0.2, m="flangegrey", bolts=8)
+        K.mat("flangegrey")
+        turn(K, [(0, 0.105), (0.02, 0.105), (0.022, 0.06), (0.05, 0.046)], (v, 0.3, 0), Z, 20)
+        K.mat("zinc")
+        for i in range(4):
+            a = math.pi * (i + 0.5) / 2
+            hexnut(K, (v + 0.08 * math.cos(a), 0.3 + 0.08 * math.sin(a), 0.02), Z, 0.022, 0.8)
+        K.mat("tubing")
+        line(
+            K,
+            [(u, 0.27, z), (u, 0.19, z), (u, 0.19, z + 0.24), (u, 0.09, z + 0.24), (u, 0.09, 0.92)],
+            0.01,
+            0.04,
+        )
+    # panel with two small valves: label bars, no words
+    K.mat("black")
+    rbox(K, (0.37, -0.03, 1.12), (0.52, 0.012, 0.36), 0.003)
+    for x in (0.25, 0.5):
+        K.mat("tubing").tube((x, 0.09, 1.08), (x, -0.13, 1.08), 0.016, 12)
+        wheel(K, (x, -0.13, 1.08), -Y, 0.048, "blue")
+        K.mat("label")
+        plate(K, (x, -0.037, 1.24), X * 0.05, Z * 0.016, -Y, 0.002)
+        K.mat("blue")
+        plate(K, (x, -0.037, 1.19), X * 0.035, Z * 0.012, -Y, 0.002)
+        sub(K, parts.lever_valve, (x, 0.05, 1.08), Y, Z)
+    # hose with its coupling, hung over the tall post
+    K.mat("tubing")
+    a = [
+        (1.33, 0.3, 1.08),
+        (1.5, 0.12, 1.2),
+        (1.6, -0.03, 1.9),
+        (1.7, -0.07, 2.35),
+        (1.8, -0.07, 1.9),
+        (1.8, -0.07, 0.9),
+    ]
+    ribbed(K, a, 0.03, 0.12, 0.05, 10)
+    end = [(0, 0.045), (0.05, 0.05), (0.09, 0.05), (0.1, 0.06), (0.13, 0.06), (0.14, 0.02)]
+    turn(K, end, (1.8, -0.07, 0.9), -Z, 16)
+
+
+@part
+def bollard(K, h=1.15, m="yellow", bands="label"):
+    """Filled steel post of 0.2 m with a rounded top and two reflecting bands."""
+    K.mat(m)
+    turn(K, [(0, 0.1), (h - 0.06, 0.1), (h - 0.025, 0.085), (h - 0.005, 0.05), (h, 0.002)], n=22, d=Z)
+    K.mat(bands)
+    for z in (h * 0.62, h * 0.82):
+        turn(K, [(z, 0.1015), (z + 0.045, 0.1015)], n=22, d=Z)
+    K.mat("conc")
+    turn(K, [(0, 0.17), (0.02, 0.16), (0.022, 0.1)], n=20, d=Z)
+
+
+@part
+def silencer(K, m="white"):
+    """Finned silencer on a dark pipe, 2.65 m high, with a foot flange, a cap ring and a drain."""
+    K.mat("dark")
+    turn(K, [(0.0, 0.26), (0.03, 0.26), (0.032, 0.16), (1.95, 0.16)], n=20, d=Z)
+    sub(K, joint, (0, 0, 1.2), Z, X, 1.6, bolts=12)
+    K.mat(m)
+    turn(K, [(1.9, 0.16), (2.0, 0.27), (2.5, 0.27), (2.6, 0.2), (2.6, 0.16), (2.5, 0.15)], n=26, d=Z)
+    for i in range(16):
+        a = 2 * math.pi * i / 16
+        o = V(math.cos(a), math.sin(a), 0)
+        K.beam(Z * 2.02 + o * 0.29, Z * 2.5 + o * 0.29, 0.012, 0.09, up=o)
+    for z in (2.04, 2.46):
+        parts.torus(K, (0, 0, z), Z, 0.335, 0.011, 26, 6)
+    K.mat("zinc")
+    for i in range(8):
+        a = 2 * math.pi * i / 8
+        hexnut(K, (0.21 * math.cos(a), 0.21 * math.sin(a), 0.03), Z, 0.03, 0.8)
+    sub(K, parts.lever_valve, (0.2, 0, 0.4), X, Z)
+
+
+@part
+def fin_tube(K, length=3.6, r=0.045, w=0.1):
+    """Star-shaped tube of an air-heated exchanger, along x: eight thin fins."""
+    K.mat("fins").tube((0, 0, 0), (length, 0, 0), r, 12)
+    for i in range(8):
+        a = math.pi * i / 4
+        o, s = V(0, math.cos(a), math.sin(a)), V(0, -math.sin(a), math.cos(a))
+        q = [o * r * 0.9 - s * 0.004, o * w - s * 0.002, o * w + s * 0.002, o * r * 0.9 + s * 0.004]
+        ends = [X * e + p for e in (0.06, length - 0.14) for p in q]
+        K.add(ends, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (0, 1, 2, 3), (4, 5, 6, 7)])
+
+
+@part
+def tube_bend(K, pitch=0.29, r=0.045):
+    """Return bend between two tubes of a bundle, pitch apart along y; the tubes end at x = 0."""
+    K.mat("alu")
+    bend = min(0.13, pitch * 0.45)
+    bent(K, [(-0.03, 0, 0), (0.16, 0, 0), (0.16, pitch, 0), (-0.03, pitch, 0)], r, bend, 12, 5)
+    for y in (0, pitch):
+        bead(K, (0, y, 0), X, r, 12, 0.008)
+
+
+@part
+def low_bent(K, w=3.2, h=3.18):
+    """Portal of the low pipe rack: posts of square tube with foot plates and ribs, beam with end plates at
+    z = h, stub above it with a cap; x along the beam from 0 to w."""
+    for x, s in ((0, 1), (w, -1)):
+        K.mat("black").beam((x, 0, 0), (x, 0, h + 0.45), 0.22, 0.22)
+        rbox(K, (x, 0, h + 0.456), (0.24, 0.24, 0.012), 0.002)
+        rbox(K, (x, 0, 0.014), (0.5, 0.5, 0.028), 0.004)
+        for i in (-1, 1):
+            for u, v in ((X, Y), (Y, X)):
+                c = V(x, 0, 0.028) + u * i * 0.11
+                outline(K, [c, c + u * i * 0.12, c + Z * 0.21], v, 0.014)
+        K.mat("zinc")
+        for i in (-1, 1):
+            for j in (-1, 1):
+                hexnut(K, (x + i * 0.19, j * 0.19, 0.028), Z, 0.036, 0.9)
+        seat(K, (x + s * 0.11, 0, h - 0.12), (s, 0, 0), 0.16, 0.24)
+        for i in (-1, 1):
+            seat(K, (x, i * 0.11, h - 0.12), (0, i, 0), 0.16, 0.24)
+        c = V(x + s * 0.11, 0, h - 0.24)
+        K.mat("black")
+        outline(K, [c, c + X * s * 0.22, c - Z * 0.22], Y, 0.014)
+    K.mat("black").ibeam((0.1, 0, h - 0.12), (w - 0.1, 0, h - 0.12), 0.16, 0.24)
+
+
+@part
+def road_trestle(K, w=1.55, gap=2.0, tall=8.7, short=7.8):
+    """Trestle of the road rack: two frames of square tube, `gap` apart along x, posts at y = -w and w. Thick
+    posts on layered brown pads with a bolted step at mid height, slanting legs that meet between the frames, ties
+    near the ground, cross beams at the heights of the pipes, yellow bands, two signal lamps on a conduit."""
+    beams = ((3.92, 0.3, 0.2), (4.7, 0.2, 0.16), (5.28, 0.24, 0.2), (7.48, 0.28, 0.2))
+    step = 3.55
+    plates = ((0.018, 0.6), (0.168, 0.56), (step - 0.019, 0.44), (step + 0.019, 0.44))
+    for y, out, top in ((-w, -1, short), (w, 1, tall)):
+        for x in (0, gap):
+            K.mat("black").beam((x, y, 0.15), (x, y, step), 0.25, 0.25)
+            K.beam((x, y, step), (x, y, top), 0.2, 0.2)
+            rbox(K, (x, y, top + 0.008), (0.24, 0.24, 0.016), 0.003)
+            for z, a in plates:
+                rbox(K, (x, y, z), (a, a, 0.036), 0.004)
+            for i in (-1, 1):
+                for u, v in ((X, Y), (Y, X)):
+                    c = V(x, y, 0.186) + u * i * 0.125
+                    outline(K, [c, c + u * i * 0.13, c + Z * 0.25], v, 0.018)
+            K.mat("laminate")  # pad of pressed layers between two plates
+            for i in range(4):
+                a = 0.55 - 0.006 * (i % 2)
+                rbox(K, (x, y, 0.05 + 0.0285 * i), (a, a, 0.027), 0.002)
+            K.mat("zinc")
+            for i in (-1, 1):
+                for j in (-1, 1):
+                    hexnut(K, (x + i * 0.23, y + j * 0.23, 0.186), Z, 0.044, 1.2)
+                    for s in (-1, 1):
+                        hexnut(K, (x + i * 0.175, y + j * 0.175, step + s * 0.037), Z * s, 0.036, 0.5)
+            K.mat("yellow")
+            for s, o, u in ((-1, X, Y), (1, X, Y), (out, Y, X)):
+                plate(K, V(x, y, 1.25) + o * s * 0.126, u * 0.124, Z * 0.32, o * s, 0.002)
+            K.mat("label")
+            for i in range(6):  # bars where the rack carries lettering
+                size = 0.05 if i != 2 else 0.01
+                plate(K, (x, y + out * 0.127, 2.0 + 0.2 * i), X * 0.055, Z * size, Y * out, 0.002)
+        braced(K, (0.05, y, 0.45), (gap / 2, y, 3.72), 0.14, 0.36)
+        braced(K, (gap - 0.05, y, 0.45), (gap / 2, y, 3.72), 0.14, 0.36)
+        for z in (3.9, 4.7, 6.15, 7.45):
+            K.mat("black").beam((0, y, z), (gap, y, z), 0.13, 0.18)
+            for x, s in ((0.1, 1), (gap - 0.1, -1)):
+                seat(K, (x, y, z), (s, 0, 0), 0.11, 0.14)
+    for x in (0, gap):
+        K.mat("black").beam((x, -w, 0.75), (x, w, 0.75), 0.11, 0.11)
+        for z, h, b in beams:
+            K.mat("black").ibeam((x, -w, z), (x, w, z), b, h)
+            for s in (-1, 1):
+                seat(K, (x, s * (w - 0.1), z), (0, -s, 0), b, h - 0.04)
+        K.mat("black").beam((x, -w, 6.18), (x, -0.7, 6.18), 0.14, 0.14)
+        outline(K, [(x, -w + 0.1, 6.11), (x, -w + 0.4, 6.11), (x, -w + 0.1, 5.8)], X, 0.014)
+    # conduit up one post with two lamps, box, earth strap
+    y = w + 0.155
+    K.mat("steel").tube((-0.05, y, 0.05), (-0.05, y, 3.4), 0.02, 8)
+    for z in np.arange(0.5, 3.3, 0.9):
+        rbox(K, (-0.05, y - 0.012, z), (0.1, 0.05, 0.03), 0.003)
+    for z, c in ((2.55, "red"), (3.1, "lampG")):
+        K.mat("alu")
+        turn(K, [(0, 0.03), (0.04, 0.03), (0.045, 0.05), (0.07, 0.05)], (-0.05, y, z), Y, 14)
+        K.mat(c)
+        turn(K, [(0.07, 0.042), (0.12, 0.04), (0.145, 0.025), (0.15, 0.002)], (-0.05, y, z), Y, 14)
+    sub(K, parts.junction_box, (gap, w + 0.125, 1.8), Y, k=0.6, m="grey", glands=2)
+    K.mat("earthstrap").beam((gap + 0.08, w + 0.13, 0.2), (gap + 0.08, w + 0.13, 0.8), 0.04, 0.005, up=Y)
+
+
+@part
+def head_set(K, axis=5.4, m="tubing"):
+    """Thin pipes out of the lower half of a tank's north head (tip at y = 0, middle of the tank at z = axis, on
+    the ground at z = 0), down into a low black frame with four headers, hand valves and small drives."""
+    end = 1.1
+    for i in range(8):
+        u = -1.75 + 0.5 * i
+        h = axis - math.sqrt(max(2.75**2 - u * u, 0.5)) + 0.35
+        y = end + 0.06 * (i % 3)
+        K.mat(m)
+        piped(K, [(u, -0.6, h), (u, y, h), (u, y, 1.3)], 0.06, 0.24, 14, 6)
+        turn(K, [(-0.03, 0.1), (0.0, 0.1), (0.03, 0.07), (0.05, 0.06)], (u, 0, h), Y, 16)
+        sub(K, joint, (u, 0.42, h), Y, Z, 0.6)
+        if i % 2:
+            sub(K, joint, (u, y, h - 0.75), Z, X, 0.6)
+        else:
+            sub(K, small_gate, (u, y, h - 0.75), Z, Y, 0.6)
+    sub(K, pod_frame, (-2.26, end - 0.41, 0), a=4.52, b=1.97, h=1.9, w=0.12)
+    for y, z, r in ((0, 1.25, 0.13), (0.55, 1.0, 0.18), (1.1, 1.3, 0.13), (0.5, 0.55, 0.15)):
+        K.mat("weathered").tube((-2.2, end + y, z), (2.2, end + y, z), r, 20)
+        for s in (-1, 1):
+            sub(K, cap, (s * 2.24, end + y, z), (s, 0, 0), Z, r / 0.25, m="flangegrey", bolts=12)
+        for x in (-1.15, 1.0):
+            sub(K, joint, (x, end + y, z), X, Z, r / 0.1)
+        for x in (-2.0, 0.12):
+            K.mat("black").beam((x, end + y, 0.0), (x, end + y, z - r), 0.07, 0.07)
+    for i in range(7):
+        u = -1.8 + 0.6 * i
+        K.mat("tubing")
+        path = [(u, end + 0.1, 1.3), (u, end + 0.3, 1.52), (u, end + 0.95, 1.52), (u, end + 1.1, 1.38)]
+        piped(K, path, 0.04, 0.08, 14, 5)
+        if i % 2:
+            capped(K, (u, end + 0.62, 1.52), Y, 0.04, "orange", k=0.45)
+        else:
+            sub(K, small_gate, (u, end + 0.62, 1.52), Y, Z, 0.4)
+
+
+@part
+def tank_end(K, low=0.88, lower=4.58, h=1.75):
+    """Two bare lines from the rack down to the foot of a storage tank with their valves, the frame round them and
+    a vent post. Origin on the slab under the tank's middle line, y = 0 at the lines' upright parts."""
+    for off, r in ((0.95, 0.11), (-0.85, 0.14)):
+        K.mat("weathered")
+        piped(K, [(off, 6.0, lower), (off, 0, lower), (off, 0, low), (off, 0.85, low)], r, 0.32, 20, 8)
+        sub(K, joint, (off, 2.1, lower), Y, Z, r / 0.1)
+        sub(K, joint, (off, 0, 2.3), Z, X, r / 0.1)
+        capped(K, (off, 0.42, low), Y, r, "orange" if r < 0.12 else "driveRed", k=0.75)
+        sub(K, cap, (off, 0.92, low), Y, Z, r / 0.25, m="flangegrey", bolts=12)
+        K.mat("tubing")
+        turn(K, [(r - 0.01, 0.03), (r + 0.06, 0.024), (r + 0.1, 0.02)], (off, 0, 1.5), -Y, 12)
+        sub(K, parts.lever_valve, (off, -r - 0.15, 1.5), -Y, Z)
+        sub(K, parts.gauge, (off, -r - 0.2, 1.51), -Y)
+        goal_post(K, 0.75, off - 0.25, off + 0.25, low - r, 0, 0.09)
+        sub(K, parts.u_bolt, (off, 0.75, low), Y, k=r / 0.1)
+    sub(K, pod_frame, (-1.6, -0.55, 0), a=3.2, b=1.85, h=h, w=0.1)
+    # vent post beside the head, held by a bracket
+    x, y = -2.15, -0.8
+    K.mat("flangegrey").tube((x, y, 0.02), (x, y, 6.95), 0.09, 16)
+    rbox(K, (x, y, 0.012), (0.4, 0.4, 0.024), 0.004)
+    turn(K, [(6.9, 0.09), (7.0, 0.17), (7.32, 0.17), (7.4, 0.1), (7.4, 0.02)], (x, y, 0), Z, 18)
+    for z in (2.4, 4.7):
+        bead(K, (x, y, z), Z, 0.09, 16)
+    K.mat("zinc")
+    for i in (-1, 1):
+        for j in (-1, 1):
+            hexnut(K, (x + i * 0.15, y + j * 0.15, 0.024), Z, 0.03, 0.8)
+    K.mat("black").beam((x, y, 3.05), (-1.55, -0.5, h - 0.02), 0.06, 0.06)
+    parts.torus(K, (x, y, 3.05), Z, 0.1, 0.012, 18, 6)
+
+
+@part
+def tall_post(K, h=5.4, w=0.2, pad=False):
+    """Free post of square tube with foot plate, ribs, a bolted joint at mid height and a cap; pad = it stands on
+    pressed brown layers between two plates."""
+    z = 0.15 if pad else 0.0
+    K.mat("black").beam((0, 0, z), (0, 0, h), w, w)
+    rbox(K, (0, 0, h + 0.006), (w + 0.03, w + 0.03, 0.012), 0.002)
+    a = w + 0.3
+    if pad:
+        rbox(K, (0, 0, 0.018), (a + 0.04, a + 0.04, 0.036), 0.004)
+        K.mat("laminate")
+        for i in range(4):
+            rbox(K, (0, 0, 0.05 + 0.0285 * i), (a - 0.006 * (i % 2), a - 0.006 * (i % 2), 0.027), 0.002)
+    K.mat("black")
+    rbox(K, (0, 0, z + 0.016), (a, a, 0.032), 0.004)
+    for i in (-1, 1):
+        for u, v in ((X, Y), (Y, X)):
+            c = Z * (z + 0.032) + u * i * w / 2
+            outline(K, [c, c + u * i * 0.13, c + Z * 0.24], v, 0.016)
+    K.mat("zinc")
+    for i in (-1, 1):
+        for j in (-1, 1):
+            hexnut(K, (i * (a / 2 - 0.06), j * (a / 2 - 0.06), z + 0.032), Z, 0.042, 1.0)
+    if h > 3.5:
+        sub(K, post_splice, (0, 0, h * 0.5), w=w)
+
+
+@part
+def splayed_post(K, h=4.0):
+    """Single post under the lowest pipe of the road rack: four slanting plates at its foot, cross head."""
+    K.mat("black").beam((0, 0, 0.03), (0, 0, h - 0.1), 0.2, 0.2)
+    rbox(K, (0, 0, 0.018), (0.95, 0.8, 0.036), 0.005)
+    for a, b, up in ((0.38, 0, Y), (-0.38, 0, Y), (0, 0.32, X), (0, -0.32, X)):
+        p = V(a, b, 0.036)
+        o = unit(V(a, b, 0)) * 0.1
+        outline(
+            K, [p, V(0, 0, 0.036) + o, V(0, 0, 1.15) + o, V(0, 0, 1.0) + o * 1.4, p + Z * 0.08], up, 0.025
+        )
+    K.beam((0, -0.3, h - 0.05), (0, 0.3, h - 0.05), 0.16, 0.1)
+    for s in (-1, 1):
+        outline(K, [(0, s * 0.1, h - 0.1), (0, s * 0.27, h - 0.1), (0, s * 0.1, h - 0.3)], X, 0.014)
+    K.mat("zinc")
+    for i in (-1, 1):
+        for j in (-1, 1):
+            hexnut(K, (i * 0.38, j * 0.31, 0.036), Z, 0.044, 0.9)
+
+
+@part
+def wall_post(K, h=1.2):
+    """Channel post bolted to the face of the yard wall (the plane y = 0, wall behind it): x along the wall, foot
+    at z = 0, with two brackets for pipes that run 0.17 m in front of the face."""
+    K.mat("black")
+    for s in (-1, 1):
+        K.beam((s * 0.05, 0.04, 0.01), (s * 0.05, 0.04, h), 0.05, 0.08)
+    rbox(K, (0, 0.006, h / 2), (0.24, 0.012, h - 0.02), 0.002)
+    for z in (0.62, 0.86):
+        rbox(K, (0, 0.13, z - 0.062), (0.09, 0.16, 0.02), 0.002)
+        outline(K, [(0, 0.08, z - 0.072), (0, 0.2, z - 0.072), (0, 0.08, z - 0.18)], X, 0.01)
+    K.mat("zinc")
+    for z in (0.12, h - 0.12):
+        for s in (-1, 1):
+            hexnut(K, (s * 0.098, 0.012, z), Y, 0.026, 0.8)
+    for z in (0.62, 0.86):
+        sub(K, parts.u_bolt, (0, 0.17, z), X, k=0.5)
+
+
+@part
+def bracket_post(K, h=2.7, low=2.2):
+    """Post between two pipes that run along x: the upper rests on its head 0.225 m in front of it (-y) at z = h,
+    the lower one 0.225 m behind it at z = low; U-bolts over both."""
+    K.mat("black").beam((0, 0, 0), (0, 0, h), 0.12, 0.12)
+    rbox(K, (0, 0, 0.01), (0.3, 0.3, 0.02), 0.003)
+    for z, s in ((h, -1), (low, 1)):
+        K.beam((0, -s * 0.06, z - 0.05), (0, s * 0.42, z - 0.05), 0.1, 0.1)
+        outline(K, [(0, s * 0.06, z - 0.1), (0, s * 0.3, z - 0.1), (0, s * 0.06, z - 0.34)], X, 0.012)
+    K.mat("zinc")
+    for i in (-1, 1):
+        for j in (-1, 1):
+            hexnut(K, (i * 0.11, j * 0.11, 0.02), Z, 0.028, 0.8)
+    sub(K, parts.u_bolt, (0, -0.225, h + 0.16), X, k=1.6)
+    sub(K, parts.u_bolt, (0, 0.225, low + 0.11), X, k=1.1)
+
+
+@part
+def pot(K, r=0.4, h=1.3):
+    """Insulated upright pot of a valve skid: dark jacket with laps and bands, dished ends, three feet, bare
+    necks with flanges at top and side, relief valve, level gauge."""
+    z0 = 0.42
+    K.mat("jacket")
+    dish = [(z0 - 0.17, 0.002), (z0 - 0.15, r * 0.4), (z0 - 0.08, r * 0.8), (z0, r)]
+    lap = [
+        (z0 + h / 2 - 0.02, r),
+        (z0 + h / 2 - 0.018, r + 0.006),
+        (z0 + h / 2 + 0.03, r + 0.006),
+        (z0 + h / 2 + 0.032, r),
+    ]
+    top = [(z0 + h, r), (z0 + h + 0.08, r * 0.8), (z0 + h + 0.15, r * 0.4), (z0 + h + 0.16, 0.1)]
+    turn(K, [*dish, *lap, *top], n=30, d=Z)
+    K.mat("tubing")
+    for z in (z0 + 0.12, z0 + h - 0.12):
+        band(K, (0, 0, z), Z, r + 0.002, 0.014, 0.004, 30)
+    for a in (30, 150, 270):
+        q = around(a, r - 0.04, 0)
+        K.mat("black").beam((q[0], q[1], 0), (q[0], q[1], z0 + 0.1), 0.07, 0.07)
+        rbox(K, (q[0], q[1], 0.008), (0.17, 0.17, 0.016), 0.003)
+    K.mat("weathered").tube((0, 0, z0 + h + 0.1), (0, 0, z0 + h + 0.34), 0.07, 16)
+    sub(K, cap, (0, 0, z0 + h + 0.36), Z, X, 0.28)
+    K.tube((0, -r + 0.05, z0 + 0.3), (0, -r - 0.2, z0 + 0.3), 0.06, 16)
+    sub(K, cap, (0, -r - 0.22, z0 + 0.3), -Y, Z, 0.24)
+    sub(K, parts.level_gauge, (0.0, r + 0.1, z0 + 0.25), Y, h=0.7)
+    K.mat("label")
+    plate(K, (0, -r - 0.004, z0 + h * 0.75), X * 0.08, Z * 0.05, -Y, 0.003)
+
+
+@part
+def vent_post(K, h=7.3):
+    """Tall vent pipe with a foot plate, weld seams, a drain and a wider head."""
+    K.mat("flangegrey").tube((0, 0, 0.02), (0, 0, h - 0.4), 0.11, 18)
+    rbox(K, (0, 0, 0.014), (0.45, 0.45, 0.028), 0.004)
+    turn(K, [(h - 0.45, 0.11), (h - 0.36, 0.17), (h - 0.07, 0.17), (h, 0.1), (h, 0.02)], n=20, d=Z)
+    for z in (h * 0.32, h * 0.64):
+        bead(K, (0, 0, z), Z, 0.11, 18)
+    for i in (-1, 1):
+        for u, v in ((X, Y), (Y, X)):
+            c = Z * 0.028 + u * i * 0.108
+            outline(K, [c, c + u * i * 0.1, c + Z * 0.2], v, 0.012)
+    K.mat("zinc")
+    for i in (-1, 1):
+        for j in (-1, 1):
+            hexnut(K, (i * 0.17, j * 0.17, 0.028), Z, 0.034, 0.9)
+    sub(K, parts.lever_valve, (0.16, 0, 0.6), X, Z)

@@ -68,6 +68,17 @@ def upright(d):
     return (0, 0, 1) if abs(unit(V(*d))[2]) < 0.9 else (1, 0, 0)
 
 
+def clear(a, d, gap):
+    """Bare joint of a pipe from a along d, moved aside where it would lie on a cross beam of a rack."""
+    for c, along, half, _ in BENTS:
+        go = float(d @ along)
+        if abs(go) > 0.8:
+            t = float((c - a) @ along) / go
+            if np.linalg.norm((a + d * t - c)[:2]) < half and gap[0] - 0.3 < t < gap[1] + 0.3:
+                return t + 0.45, t + 0.73
+    return gap
+
+
 def straight(K, pts, cuts, r, pitch, first, open_at=(), m="jacket"):
     """Jackets on the straight legs of a pipe. cuts = length taken by the elbow at a corner; a joint stays bare
     every `pitch`, and round every (point, half length) of open_at."""
@@ -77,6 +88,7 @@ def straight(K, pts, cuts, r, pitch, first, open_at=(), m="jacket"):
         d = (b - a) / length
         lo, hi = cuts.get(i, 0.0) + 0.06, length - cuts.get(i + 1, 0.0) - 0.06
         gaps = [(t - 0.14, t + 0.14) for t in np.arange(lo + first, hi - 0.8, pitch)]
+        gaps = [clear(a, d, g) for g in gaps]
         for c, half in open_at:
             t = float((V(*c) - a) @ d)
             if lo - half < t < hi + half and np.linalg.norm(V(*c) - a - d * t) < 0.3:
@@ -2218,75 +2230,77 @@ def rack_east(K):
     d = unit(q - p)
     s, up = V(-d[1], d[0], 0), V(0, 0, 1)
     length = np.linalg.norm(q - p)
+    w = 1.55
+    feet = np.arange(1.0, length - 2, 12.0)
+    for x in feet:
+        c = p + d * x
+        pumpparts.road_trestle(K, c, d, w=w)
+        for k in (0, 2.0):
+            BENTS.append((c + d * k, d, w, (4.07, 4.8, 5.40, 6.25, 7.62)))
     for off, z, r, kind in (
-        (0.4, 8.0, 0.37, "black"),
-        (-0.4, 8.0, 0.37, "black"),
-        (0, 5.9, 0.48, "black"),
-        (-1.15, 6.4, 0.13, "black"),
-        (1.0, 5.15, 0.09, "taupe"),
-        (0.72, 4.9, 0.07, "taupe"),
-        (0.4, 4.9, 0.09, "taupe"),
+        (0.4, 7.99, 0.37, "black"),
+        (-0.4, 7.99, 0.37, "black"),
+        (0, 5.88, 0.48, "black"),
+        (-1.15, 6.38, 0.13, "black"),
+        (1.0, 5.07, 0.09, "taupe"),
+        (0.72, 4.87, 0.07, "taupe"),
+        (0.4, 4.89, 0.09, "taupe"),
         (0.95, 4.25, 0.18, "black"),
-        (0.2, 4.25, 0.12, "taupe"),
+        (0.2, 4.19, 0.12, "taupe"),
     ):
         a, b = p + s * off + up * z, q + s * off + up * z
-        if r == 0.48:
+        thick = r == 0.48
+        if thick:
             b = b - d * 7.1  # farm1.py goes on from here
-        K.mat(kind).tube(a, b, r, 20 if r > 0.3 else 12)
+        bare = r * 0.84 if kind == "black" else r
+        K.mat("weathered").tube(a, b, bare, 26 if r > 0.3 else 16)
+        if kind == "black":
+            # a flange pair between the posts of every second trestle on the thick pipe
+            joints = [a + d * (x + 1.0) for x in feet[1::2]] if thick else []
+            straight(K, [a, b], {}, r, 6.1, 2.6 + r, [(c, 0.42) for c in joints])
+            for c in joints:
+                pumpparts.pair(K, c, d, k=bare / 0.25, bolts=20)
+        else:
+            for x in np.arange(5.0 + 10 * r, length - 3, 12.2):
+                pumpparts.bead(K.mat("weathered"), a + d * x, d, r, 16)
+            for x in np.arange(9.0 + 20 * r, length - 3, 36.6):
+                flange(K, a + d * (x - 0.07), a + d * (x + 0.07), r)
         if r == 0.37:
-            K.mat("taupe").lathe(b, b + d * 0.3, [(0, r), (0.5, r * 0.85), (1, 0.05)], 20)
-        for x in np.arange(
-            2.6 + r, length - (7.5 if r == 0.48 else 0.5), 6.1
-        ):  # bare weld collars on the jackets
-            if kind == "black":
-                K.mat("taupe").lathe(
-                    a + d * (x - 0.2), a + d * (x + 0.2), [(0, r + 0.012), (1, r + 0.012)], 20, False
-                )
-                if r == 0.48 and int(x) % 2:
-                    flange(K, a + d * (x + 0.3), a + d * (x + 0.55), r * 0.86, 24)
-    a = p - s * 0.75 + up * 4.22
-    K.mat("steelD").beam(a, a + d * length, 0.5, 0.04)
-    for e in (-0.25, 0.25):
-        K.beam(a + s * e + up * 0.06, a + s * e + up * 0.06 + d * length, 0.03, 0.14)
-    w = 1.55
-    for x in np.arange(1.0, length - 2, 12.0):
-        c = p + d * x
-        K.mat("black")
-        for e in (-w, w):
-            top = 8.7 if e > 0 else 7.8
-            for k in (0, 2.0):
-                f = c + d * k + s * e
-                K.beam(f, f + up * top, 0.2)
-                K.cbox(f + up * 0.05, (0.5, 0.5, 0.06))
-                K.beam(
-                    f + up * 0.35, c + d * 1.0 + s * e + up * 3.8, 0.14
-                )  # the two braces meet in the middle
-            for z in (3.9, 4.7, 6.15, 7.45):
-                K.beam(c + s * e + up * z, c + s * e + up * z + d * 2.0, 0.14, 0.2)
-        for k in (0, 2.0):
-            for z, h in ((3.92, 0.3), (4.7, 0.2), (5.28, 0.24), (7.48, 0.28)):
-                K.ibeam(c + d * k - s * w + up * z, c + d * k + s * w + up * z, 0.2, h)
-            K.beam(c + d * k - s * w + up * 6.18, c + d * k - s * 0.7 + up * 6.18, 0.14)
+            K.mat("weathered")
+            parts.turn(K, [(0, bare), (0.05, bare), (0.22, bare * 0.66), (0.24, bare * 0.6)], b, d, 26)
+            blind(K, b + d * 0.3, d, bare * 0.6)
+        elif not thick:
+            blind(K, b, d, bare)
+            if r < 0.15:
+                blind(K, a, -d, bare)
+        rest(K, [a, b], r)
+        if r == 0.09 and off == 1.0:  # this one hangs under the beams
+            for x in feet:
+                for k in (0, 2.0):
+                    parts.u_bolt(K, a + d * (x + k), d, -up, 0.9)
+    a = p - s * 0.75 + up * 4.16
+    tray_run(K, a, a + d * length, 0.25)
     # the step north from the rack in front of the west tanks; its pipes are in rack_pipes()
-    K.mat("black").tube((147.0, 42.8, 5.9), (150.0, 42.8, 5.9), 0.48, 20)
+    K.mat("weathered").tube((147.0, 42.8, 5.88), (150.0, 42.8, 5.88), 0.4, 26)
+    lagged(K, (147.0, 42.8, 5.88), (149.9, 42.8, 5.88), 0.48)
     for y, top in ((38.0, 8.1), (41.0, 7.83)):
-        for x in (146.2, 149.4):
-            K.ibeam((x, y, FLOOR), (x, y, 9.1), 0.22, 0.22)
-        for z in (5.45, top):
-            K.ibeam((146.2, y, z - 0.15), (149.4, y, z - 0.15), 0.2, 0.3)
+        pumpparts.rack_bent(
+            K,
+            (147.8, y, FLOOR),
+            (0, 1, 0),
+            w=3.2,
+            levels=(round(5.45 - FLOOR, 2), round(top - FLOOR, 2)),
+            head=round(9.1 - FLOOR, 2),
+            spliced=False,
+        )
     # bundle of cable trays that comes down on the road side: ground picture and 13 December aerial
     for i in range(5):
         x = 136.9 + 0.62 * i
         path = [V(x, 33.7, 5.5), V(x, 38.1, 5.5), V(x, 38.8, 4.8), V(x, 38.8, FLOOR)]
         for a, b in zip(path, path[1:]):
-            n = unit(V(0, a[2] - b[2], b[1] - a[1]))
-            K.mat("steelD")
-            for e in (-0.22, 0.22):
-                K.beam(a + V(e, 0, 0), b + V(e, 0, 0), 0.03, 0.12, up=n)
-            K.mat("black").beam(a - n * 0.02, b - n * 0.02, 0.36, 0.06, up=n)
+            tray_run(K, a, b, 0.22, unit(V(0, a[2] - b[2], b[1] - a[1])))
 
 
-# middle of each big storage tank, metres east of the south row's west-most motor along the row direction
 STORAGE = [68.55, 75.38, 82.08, 91.25, 97.78, 104.33, 111.03, 117.73, 125.48, 132.03, 138.73, 145.43]
 STORAGE += [151.74, 157.91]
 STACKS = [188.86, 195.0, 201.15, 207.3]  # white tanks with a vent stack at the north end
@@ -2338,32 +2352,7 @@ def long_tank(K, x, n, colour="white", rings=False, south=None):
 
 def head_pipes(K, x, n):
     """Thin pipes out of the lower half of a north head, down into a low black rack of valves and pipes."""
-    end = n + 1.1
-    K.mat("steel")
-    for i in range(8):
-        u = -1.75 + 0.5 * i
-        h = AXIS - FLOOR - math.sqrt(max(2.75**2 - u * u, 0.5)) + 0.35
-        swept(
-            K, [(x + u, n - 0.6, h), (x + u, end + 0.06 * (i % 3), h), (x + u, end, 1.3)], 0.06, 0.45, 10, 4
-        )
-        K.tube((x + u, n - 0.02, h), (x + u, n + 0.06, h), 0.12, 10)
-    K.mat("black")
-    for u in (-2.2, 0, 2.2):
-        for y in (end - 0.35, end + 1.5):
-            K.beam((x + u, y, 0), (x + u, y, 1.9), 0.12)
-        for z in (0.4, 1.9):
-            K.beam((x + u, end - 0.35, z), (x + u, end + 1.5, z), 0.1)
-    for y, z, r in (
-        (end, 1.25, 0.13),
-        (end + 0.55, 1.0, 0.18),
-        (end + 1.1, 1.3, 0.13),
-        (end + 0.5, 0.55, 0.15),
-    ):
-        K.tube((x - 2.3, y, z), (x + 2.3, y, z), r, 14)
-    for i in range(7):  # hand valves and actuators, too dense to tell apart in the pictures
-        u = -1.8 + 0.6 * i
-        K.tube((x + u, end + 0.1, 1.05), (x + u, end + 1.25, 1.2), 0.06, 10)
-        K.cbox((x + u, end + 0.75 + 0.2 * (i % 2), 1.55), (0.2, 0.24, 0.34))
+    pumpparts.head_set(K, (x, n, 0), axis=round(AXIS - FLOOR, 2))
 
 
 def container(K, x, y, length, top):
