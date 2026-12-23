@@ -12,7 +12,7 @@ import numpy as np
 
 import materials
 from kit import COL, V, unit
-from parts import X, Y, Z, bent, part, plate, rbox, turn
+from parts import X, Y, Z, bent, part, plate, rbox, studs, turn
 
 COL.update(
     {
@@ -2174,3 +2174,159 @@ def rim_tube(K):
     for a in (-4.6, -0.9):
         rbox(K, tuple(on(a, 4.545, z)), (0.04, 0.03, 0.055), 0.004)
         head(K, on(a, 4.565, z + 0.034), X, 0.014)
+
+
+@part
+def cable_coil(K, left=1):
+    """Spare cable hung in a coil on the lowest ring pipe with two straps, its plug tied to it; the other end
+    runs along the pipe. Such coils are in a photo of a sister booster; where ours hang is a guess."""
+    z, r, tube = LOW_PIPES[0]
+    x = r + 0.012
+    zc = z - tube - 0.075
+    for k, (m, w) in enumerate((("grey", 0.009), ("rubber", 0.008), ("grey", 0.009), ("rubber", 0.007))):
+        K.mat(m)
+        a, b, o = 0.150 + 0.010 * (k % 3), 0.074 + 0.006 * ((k * 2) % 3), 0.017 * (k - 1.5)
+        turns = [2 * math.pi * i / 20 for i in range(21)]
+        path = [(x + o + 0.004 * math.sin(3 * t + k), a * math.cos(t), zc + b * math.sin(t)) for t in turns]
+        bent(K, path, w, 0.05, 7, 2)
+    K.mat("grey")
+    tail = [(x + 0.02, left * 0.14, zc + 0.03), (r + 0.04, left * 0.21, z - tube + 0.01)]
+    tail += [on(left * q, r + tube + 0.008, z + 0.012 * (i % 2)) for i, q in enumerate((3.6, 5.0, 6.4))]
+    bent(
+        K,
+        [*tail, on(left * 7.2, r + 0.02, z + tube + 0.012), on(left * 7.6, R - 0.01, z + tube + 0.05)],
+        0.009,
+        0.05,
+        7,
+        3,
+    )
+    for y in (-0.085, 0.085):  # straps round pipe and coil, with a buckle
+        K.mat("boBlack")
+        loop = [
+            (tube + 0.004) * V(math.cos(t), 0, math.sin(t)) + V(r, y, z)
+            for t in np.radians(np.arange(-20, 201, 20))
+        ]
+        low = [
+            V(r - tube - 0.002, y, zc - 0.02),
+            V(r - 0.03, y, zc - 0.095),
+            V(r + 0.04, y, zc - 0.095),
+            V(r + tube + 0.002, y, zc - 0.02),
+        ]
+        ring = [*loop, *low]
+        n = len(ring)
+        K.add(
+            [p + Y * s * 0.014 for p in ring for s in (-1, 1)],
+            [(2 * i, 2 * i + 1, (2 * i + 3) % (2 * n), (2 * i + 2) % (2 * n)) for i in range(n)],
+        )
+        K.mat("zinc")
+        rbox(K, (r + tube + 0.006, y, z - 0.03), (0.010, 0.040, 0.034), 0.003)
+    p = V(x + 0.045, -left * 0.10, zc - 0.045)  # plug
+    K.mat("tubing")
+    turn(
+        K,
+        [(0, 0.010), (0.004, 0.018), (0.030, 0.018), (0.033, 0.014), (0.055, 0.014), (0.057, 0.001)],
+        p,
+        (0.2, left, 0.15),
+        12,
+    )
+    K.mat("label")
+    rbox(K, (x + 0.05, left * 0.03, zc + 0.070), (0.003, 0.055, 0.032), 0.001)
+
+
+@part
+def hoop_union(K):
+    """Joints in the two thin ring pipes: a union of two hexagons and a collar on the lower, a tee with a
+    closed stub and a thin sensor line on the upper. Their look is a guess."""
+    (z0, r0, t0), (z1, r1, t1) = HIGH_PIPES
+    K.mat("steelD")
+    prof = [(-0.075, t0), (-0.075, 0.056), (-0.040, 0.060), (-0.036, 0.066), (-0.012, 0.066), (-0.010, 0.058)]
+    turn(
+        K,
+        [*prof, (0.010, 0.058), (0.012, 0.066), (0.036, 0.066), (0.040, 0.060), (0.075, 0.056), (0.075, t0)],
+        (r0, 0, z0),
+        Y,
+        6,
+    )
+    K.mat("tubing")
+    turn(K, [(-0.010, 0.0665), (0.010, 0.0665)], (r0, 0, z0), Y, 18)
+    K.mat("boPipe")
+    for s in (-1, 1):
+        turn(
+            K,
+            [(-0.012, t1), (-0.008, t1 + 0.007), (0.008, t1 + 0.007), (0.012, t1)],
+            (r1, s * 0.085, z1),
+            Y,
+            16,
+        )
+    turn(K, [(0.03, 0.036), (0.085, 0.036), (0.087, 0.048), (0.100, 0.048)], (r1, 0, z1), Z, 16)
+    K.mat("alu")
+    turn(K, [(0.102, 0.048), (0.114, 0.048), (0.116, 0.044), (0.116, 0.001)], (r1, 0, z1), Z, 16)
+    studs(K, (r1, 0, z1 + 0.116), Z, 0.036, 6, 0.008, 0.012)
+    K.mat("tubing")
+    turn(K, [(0.116, 0.010), (0.136, 0.010), (0.138, 0.006)], (r1, 0, z1), Z, 6)
+    line = [(r1, 0, z1 + 0.135), (r1, 0, z1 + 0.19), (r1, 0.10, z1 + 0.19), (R + 0.012, 0.10, z1 + 0.19)]
+    bent(K, [*line, (R + 0.012, 0.10, z1 + 0.33), (R - 0.01, 0.10, z1 + 0.35)], 0.005, 0.02, 6, 3)
+
+
+@part
+def wire_box(K, plugs=4):
+    """Wiring box on the hull above the thin ring pipes: base with four feet, screwed lid with a small plate,
+    a row of plugs below from which cables run down to the harness between the pipes. A guess."""
+    w, h, d = 0.10 + 0.055 * plugs, 0.24, 0.085
+    K.mat("steelD")
+    rbox(K, (R + 0.006, 0, 0), (0.020, w + 0.02, h + 0.02), 0.004)
+    for s in (-1, 1):
+        for u in (-1, 1):
+            rbox(K, (R + 0.006, s * (w / 2 + 0.03), u * (h / 2 - 0.035)), (0.012, 0.06, 0.045), 0.003)
+    K.mat("grey")
+    rbox(K, (R + d / 2, 0, 0), (d, w, h), 0.012)
+    rbox(K, (R + d + 0.004, 0, 0), (0.012, w - 0.02, h - 0.02), 0.004)
+    face = R + d + 0.010
+    K.mat("zinc")
+    for s in (-1, 1):
+        heads(
+            K,
+            (face, s * (w / 2 - 0.026), -h / 2 + 0.026),
+            (face, s * (w / 2 - 0.026), h / 2 - 0.026),
+            X,
+            3,
+            0.014,
+        )
+        for u in (-1, 1):
+            head(K, (R + 0.012, s * (w / 2 + 0.04), u * (h / 2 - 0.035)), X, 0.018)
+    K.mat("label")
+    rbox(K, (face + 0.001, -0.02, 0.045), (0.004, 0.08, 0.045), 0.001)
+    K.mat("steelD")
+    rbox(K, (face + 0.004, w / 2 - 0.02, -0.02), (0.012, 0.020, 0.05), 0.003)
+    for i in range(plugs):
+        y = 0.055 * (i - (plugs - 1) / 2)
+        K.mat("tubing")
+        turn(
+            K,
+            [
+                (0, 0.021),
+                (0.008, 0.021),
+                (0.010, 0.016),
+                (0.028, 0.016),
+                (0.031, 0.019),
+                (0.055, 0.019),
+                (0.060, 0.011),
+                (0.08, 0.009),
+            ],
+            (R + 0.045, y, -h / 2),
+            -Z,
+            12,
+        )
+        K.mat("rubber" if i % 2 else "boOrange" if i == 0 else "grey")
+        q = 0.5 * y + 0.02 * (i % 2)
+        path = [(R + 0.045, y, -h / 2 - 0.07), (R + 0.045, y, -h / 2 - 0.13), (R + 0.022, q, -h / 2 - 0.20)]
+        bent(
+            K,
+            [*path, (R + 0.022, q, -0.60), (R + 0.030, q + (0.16 if i % 2 else -0.16), -0.66)],
+            0.008,
+            0.04,
+            7,
+            4,
+        )
+    K.mat("zinc")
+    rbox(K, (R + 0.020, 0.0, -0.40), (0.044, 0.06 + 0.028 * plugs, 0.022), 0.003)
