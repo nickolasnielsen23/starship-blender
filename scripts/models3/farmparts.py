@@ -113,11 +113,11 @@ def cap_joint(K, m="jointF", bolts=4):
 @part
 def weld_ring(K, tint=True, m="castG"):
     """Weld bead round a pipe of radius R = 0.1, with the brown heat tint on both sides of it."""
-    turn(K.mat(m), [(-0.007, 0.1005), (-0.004, 0.1035), (0.004, 0.1035), (0.007, 0.1005)], n=30)
+    turn(K.mat(m), [(-0.007, 0.1005), (-0.004, 0.1035), (0.004, 0.1035), (0.007, 0.1005)], n=24)
     if tint:
         K.mat("tintF")
         for s in (-1, 1):
-            turn(K, [(0.006, 0.1019), (0.024, 0.1019), (0.026, 0.099)], d=X * s, n=30)
+            turn(K, [(0.006, 0.1019), (0.024, 0.1019), (0.026, 0.099)], d=X * s, n=24)
 
 
 def elbows(pts, r, bend):
@@ -404,8 +404,9 @@ def foot(K, m="steelD"):
 
 
 @part
-def splice_plate(K, m="black", w=0.3):
-    """Bolted splice of a post: two plates with four long bolts that stand out on both sides; z = post."""
+def splice_plate(K, m="black", w=0.3, long=False):
+    """Bolted splice of a post: two plates with four bolts; long = studs that stand far out on both sides.
+    z = post."""
     K.mat(m)
     for s in (-1, 1):
         rbox(K, (0, 0, s * 0.012), (w, w, 0.022), 0.003)
@@ -413,7 +414,7 @@ def splice_plate(K, m="black", w=0.3):
     r = w / 2 - 0.035
     for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
         for s in (-1, 1):
-            nut(K, (i * r, j * r, s * 0.023), Z * s, 0.034, 0.9)
+            nut(K, (i * r, j * r, s * 0.023), Z * s, 0.034 if w < 0.4 else 0.042, 1.9 if long else 0.9)
 
 
 @part
@@ -447,7 +448,7 @@ def prop(K, p, d, r, ground, m="black", w=None):
             max(0.07, 0.9 * r),
             0.05,
         )
-        parts.u_bolt(K, p, d, k=r / 0.1)
+        pipe_clamp(K, p, d, k=r / 0.1)
         return
     top = p[2] - 1.64 * r
     parts.shoe(K, p, d, k=r / 0.25, m="steelD")
@@ -690,7 +691,7 @@ def air_post(K, h=0.5):
     K.beam((0, 0, 0.02), (0, 0, h - 0.05), 0.05)
     rbox(K, (0, 0, h - 0.042), (0.06, 0.13, 0.014), 0.002)
     rbox(K, (0, 0, 0.012), (0.16, 0.16, 0.016), 0.002)
-    inset(K, parts.u_bolt, (0, 0, h), Y, k=0.28)
+    inset(K, pipe_clamp, (0, 0, h), Y, k=0.28)
     K.mat("zinc")
     for i, j in ((-1, -1), (1, 1)):
         nut(K, (0.055 * i, 0.055 * j, 0.02), Z, 0.022, 0.8)
@@ -1025,7 +1026,7 @@ def control_skid(K, beside=True):
         K.mat("black")
         K.beam((x, v, 0.17), (x, v, z - 0.115), 0.06)
         rbox(K, (x, v, z - 0.105), (0.24, 0.07, 0.012), 0.002)
-        inset(K, parts.u_bolt, (x, v, z), Y, k=0.7)
+        inset(K, pipe_clamp, (x, v, z), Y, k=0.7)
     # west side: two lines with three small valves each; they drop to a cross pipe that rises to the main line
     west = ((-0.4, -0.26, ("blue", "orange", "blue")), (-0.61, -0.36, ("blue", "blue", "driveF")))
     for o, first, colours in west:
@@ -1044,7 +1045,7 @@ def control_skid(K, beside=True):
         for u, i in ((-0.74, 1), (-0.30, -1)):
             strut(K, (u, v, 0.02 if v > -0.15 else 0.18), (u, v, 0.90), X * i)
         for o in (-0.4, -0.61):
-            inset(K, parts.u_bolt, (o, v, 0.98), Y, k=0.45)
+            inset(K, pipe_clamp, (o, v, 0.98), Y, k=0.45)
     # cable ladder along the west rail; a sleeved cable from every drive loops up to it
     inset(K, steelwork.cable_tray, (f0 + 0.10, s + 0.03, 1.56), Y, length=1.88, w=0.15)
     K.mat("black")
@@ -1068,7 +1069,7 @@ def control_skid(K, beside=True):
         inset(K, joint, (0.36, v - 0.3, 0.42), Y, k=0.8)
     for v in (-0.55, -1.5, -2.25):
         K.mat("black").beam((0.36, v, 0.2), (0.36, v, 0.345), 0.05)
-        inset(K, parts.u_bolt, (0.36, v, 0.42), Y, k=0.4)
+        inset(K, pipe_clamp, (0.36, v, 0.42), Y, k=0.4)
     K.mat("bareF")
     bent(K, [(0.36, -1.35, 0.42), (0.36, -1.35, 0.72), (x + 0.04, -1.35, 0.72)], 0.03, 0.08, 14)
     # tubing side: a line with valves, relief valve and gauges, four thin tubes on slotted brackets
@@ -1432,3 +1433,215 @@ def generator(K):
     nitrogen_line(K, 1.155)
     generator_stand(K, g)
     control_boxes(K, g)
+
+
+# ---- pipe racks
+
+
+@part
+def pipe_clamp(K, m="zinc"):
+    """Light U-bolt over a pipe of radius R = 0.1 with its saddle plate and nuts; x = pipe, the beam is
+    below."""
+    q = 0.108
+    K.mat(m)
+    arc = [(0, q * math.cos(w), q * math.sin(w)) for w in np.linspace(0, math.pi, 10)]
+    bent(K, [(0, q, -0.145), *arc, (0, -q, -0.145)], 0.0075, 0.001, 5, 1)
+    for s in (-1, 1):
+        for z in (-0.106, -0.142):
+            turn(K, [(0, 0.017), (0.016, 0.017)], (0, s * q, z), Z, 6)
+    K.mat("steelD")
+    K.cbox((0, 0, -0.114), (0.065, 0.29, 0.014))
+
+
+def bow(K, r0, r1, lo, hi, w, n):
+    """Bent plate round the x axis: radii r0 to r1, angles lo to hi (degrees from +y), half width w."""
+    v, f = [], []
+    for i in range(n + 1):
+        a = math.radians(lo + (hi - lo) * i / n)
+        v += [(x, q * math.cos(a), q * math.sin(a)) for q in (r0, r1) for x in (-w, w)]
+    for i in range(n):
+        a, b = 4 * i, 4 * i + 4
+        f += [(a, a + 1, b + 1, b), (a + 2, a + 3, b + 3, b + 2)]
+        f += [(a, a + 2, b + 2, b), (a + 1, a + 3, b + 3, b + 1)]
+    K.add(v, [*f, (0, 1, 3, 2), (4 * n, 4 * n + 1, 4 * n + 3, 4 * n + 2)])
+
+
+@part
+def cradle(K, h=0.36, m="black"):
+    """Cradle of an insulated pipe of radius R = 0.25 on a beam whose top is h below the axis: bent plate,
+    web, foot with bolts, flat steel band with lugs. x = along the pipe."""
+    R = 0.25
+    K.mat(m)
+    bow(K, R + 0.002, R + 0.012, -145, -35, 0.16, 8)
+    K.cbox((0, 0, (-h - R) / 2), (0.28, 0.02, h - R + 0.01))
+    for x in (-0.11, 0.11):
+        K.cbox((x, 0, (-h - R) / 2 + 0.01), (0.012, 0.24, h - R))
+    rbox(K, (0, 0, -h + 0.007), (0.32, 0.36, 0.014), 0.002)
+    K.mat("zinc")
+    bow(K, R + 0.003, R + 0.007, -36, 216, 0.03, 18)
+    for s in (-1, 1):
+        p = V(0, s * (R + 0.025) * math.cos(0.62), -(R + 0.025) * math.sin(0.62))
+        rbox(K, p, (0.06, 0.05, 0.014), 0.002)
+        turn(K, [(-0.03, 0.007), (0.03, 0.007)], p, Z, 6)
+        turn(K, [(0.007, 0.014), (0.02, 0.014)], p, Z, 6)
+        for x in (-0.12, 0.12):
+            nut(K, (x, s * 0.15, -h + 0.014), Z, 0.03, 0.5)
+
+
+@part
+def stool(K, h=0.3, m="black"):
+    """Stool that lifts a bare pipe of radius R = 0.1 to h above a beam: foot, short channel, clamp."""
+    K.mat(m)
+    top = -0.121
+    rbox(K, (0, 0, -h + 0.007), (0.16, 0.30, 0.014), 0.002)
+    K.beam((0, 0, -h + 0.01), (0, 0, top - 0.012), 0.10, 0.012, up=Y)
+    for s in (-1, 1):
+        K.beam((s * 0.045, 0, -h + 0.01), (s * 0.045, 0, top - 0.012), 0.012, 0.12, up=Y)
+    rbox(K, (0, 0, top - 0.007), (0.14, 0.31, 0.014), 0.002)
+    inset(K, pipe_clamp, (0, 0, 0))
+    K.mat("zinc")
+    for s in (-1, 1):
+        nut(K, (0, s * 0.115, -h + 0.014), Z, 0.03, 0.5)
+
+
+@part
+def node_plate(K, w=0.42, h=0.46, m="black"):
+    """Octagonal gusset at a node of a truss, welded on; it lies in the x-z plane."""
+    c = 0.13
+    q = [(-w / 2, -h / 2 + c), (-w / 2 + c, -h / 2), (w / 2 - c, -h / 2), (w / 2, -h / 2 + c)]
+    q += [(-x, -z) for x, z in q]
+    rims = [(i, (i + 1) % 8, 8 + (i + 1) % 8, 8 + i) for i in range(8)]
+    v = [(x, y, z) for y in (-0.008, 0.008) for x, z in q]
+    K.mat(m).add(v, [tuple(range(8)), tuple(range(8, 16)), *rims])
+
+
+@part
+def rack_truss(K, L=6.58, w=2.62, h=1.43):
+    """One box truss of the main rack: chords, posts, cross beams, braces with their gussets, end plates,
+    bolted joints, lifting eyes, stencilled mark. x = along it from the west end, y = to the north, z = 0 is
+    the axis of the lower chords."""
+    front = (((1.35, 0.2), (1.95, 3.15), (4.6, 3.4), (5.15, 6.4)), (1.5, L - 1.6))
+    rear = (((1.6, 0.2), (1.75, 3.2), (4.75, 3.4), (4.9, 6.4)), ())
+    for y, s, (braces, posts) in ((0, -1, front), (w, 1, rear)):
+        K.mat("black")
+        for z in (0, h):
+            K.beam((0, y, z), (L, y, z), 0.22, 0.24)
+        for x in (0, L):
+            K.beam((x, y, 0), (x, y, h), 0.2)
+        for x in posts:
+            K.beam((x, y, 0), (x, y, h), 0.16)
+        for p, q in braces:
+            K.beam((p, y, h - 0.1), (q, y, 0.1), 0.13, 0.13)
+        out = s * 0.088
+        for x, z in ((0.20, 0.24), (3.28, 0.22), (L - 0.20, 0.24)):  # nodes on the lower chord
+            inset(K, node_plate, (x, y + out, z), w=0.72 if 1 < x < 5 else 0.42)
+        for x in ((braces[0][0] + braces[1][0]) / 2, (braces[2][0] + braces[3][0]) / 2):
+            inset(K, node_plate, (x, y + out, h - 0.22), w=0.86 if s < 0 else 0.62)
+        for x, i in ((0, -1), (L, 1)):  # end plates of the chords, stiffeners in the corners
+            for z in (0, h):
+                K.mat("black")
+                rbox(K, (x + i * 0.106, y, z), (0.016, 0.26, 0.30), 0.002)
+                K.mat("zinc")
+                for a in (-0.07, 0.07):
+                    nut(K, (x + i * 0.114, y + a, z), X * i, 0.034, 0.6)
+            K.mat("zinc")
+            for a in (-0.05, 0.05):
+                for z in (h - 0.27, h - 0.37):
+                    nut(K, (x + a, y + s * 0.1, z), Y * s, 0.032, 0.5)
+        for x in (0.75, L - 0.75):
+            inset(K, eye_nut, (x, y, h + 0.12), k=1.3)
+    for i in range(4):  # cross beams: open sections between bolted cleats
+        x = L * i / 3
+        for z, b in ((h - 0.01, 0.2), (0, 0.18)):
+            K.mat("black").beam((x, 0.1, z), (x, w - 0.1, z), 0.012, 0.2)
+            for t in (-0.094, 0.094):
+                K.beam((x, 0.1, z + t), (x, w - 0.1, z + t), b, 0.012)
+            if 0 < i < 3:
+                for y, s in ((0.11, 1), (w - 0.11, -1)):
+                    K.mat("black")
+                    rbox(K, (x, y + s * 0.007, z), (0.20, 0.014, 0.17), 0.002)
+                    K.mat("zinc")
+                    for a in (-0.06, 0.06):
+                        nut(K, (x + a, y + s * 0.014, z), Y * s, 0.03, 0.4)
+    K.mat("label")
+    for i in range(7):  # stencilled part number, as bars
+        plate(K, (2.3 + 0.07 * i, -0.1112, h + 0.01), X * (0.022 if i % 3 else 0.012), Z * 0.03, -Y, 0.0004)
+
+
+@part
+def rack_post(K, h=3.1):
+    """Column of the main rack: pedestal, anchored foot, I section with a bolted splice, stiffened head plate,
+    yellow mark, conduit with a box, earth strap. z = 0 on the ground; the front faces -y."""
+    K.mat("concL")
+    rbox(K, (0, 0, 0.01), (0.75, 0.75, 0.22), 0.025)
+    inset(K, steelwork.column_foot, (0, 0, 0.12), k=0.95)
+    K.mat("black").ibeam((0, 0, 0.15), (0, 0, h - 0.02), 0.3, 0.3)
+    inset(K, splice_plate, (0, 0, 1.45), w=0.42, long=True)
+    K.mat("black")
+    rbox(K, (0, 0, h - 0.012), (0.36, 0.36, 0.024), 0.003)
+    for s in (-1, 1):
+        K.mat("black")
+        rib(K, (0, s * 0.02, h - 0.024), Y * s, -Z, 0.12, 0.22)
+        K.mat("zinc")
+        for a in (-0.11, 0.11):
+            nut(K, (a, s * 0.165, h - 0.024), -Z, 0.03, 0.5)
+    K.mat("yellow")
+    rbox(K, (0, -0.151, 0.95), (0.302, 0.004, 0.36), 0.001)
+    K.mat("zinc").tube((0.09, -0.172, 0.13), (0.09, -0.172, h - 0.1), 0.016, 8)
+    for z in (0.6, 1.70, 2.6):
+        rbox(K, (0.09, -0.162, z), (0.07, 0.024, 0.025), 0.002)
+    inset(K, parts.junction_box, (0.05, -0.152, 2.05), -Y, k=0.42, m="grey", glands=2)
+    K.mat("rubber")
+    K.pipe([(-0.12, 0.155, 0.32), (-0.16, 0.24, 0.26), (-0.22, 0.32, 0.12)], 0.008, 6)
+
+
+@part
+def tier_bracket(K):
+    """Bracket of the front tier: arm with a bolted end plate, knee, stop plate, clamps for one pipe of
+    radius 0.11 at y = -0.66 and two of 0.03. Origin on the chord's axis at the height of the big pipe's
+    axis; y = north."""
+    K.mat("black")
+    K.beam((0, -0.11, -0.17), (0, -1.2, -0.17), 0.09, 0.09)
+    K.beam((0, -0.10, -0.46), (0, -0.82, -0.2), 0.06)
+    rbox(K, (0, -0.118, -0.17), (0.20, 0.016, 0.24), 0.002)
+    rbox(K, (0, -0.118, -0.47), (0.14, 0.016, 0.14), 0.002)
+    rbox(K, (0, -1.2, -0.15), (0.10, 0.012, 0.16), 0.002)
+    rib(K, (0, -0.126, -0.125), -Y, Z, 0.10, 0.07)
+    K.mat("zinc")
+    for a in (-0.07, 0.07):
+        for z in (-0.08, -0.25):
+            nut(K, (a, -0.126, z), -Y, 0.026, 0.6)
+    inset(K, pipe_clamp, (0, -0.66, 0), k=1.1)
+    for y in (-0.85, -1.07):
+        K.mat("black").cbox((0, y, -0.095), (0.05, 0.12, 0.065))
+        inset(K, pipe_clamp, (0, y, -0.03), k=0.3)
+
+
+@part
+def cap_plate(K, w=0.44, m="black"):
+    """Cap on top of a hall column with stiffeners below; z = 0 on the column's end."""
+    K.mat(m)
+    rbox(K, (0, 0, 0.012), (w, w + 0.02, 0.026), 0.003)
+    for d in (1, -1):
+        rib(K, (0, d * 0.02, 0), Y * d, -Z, w / 2 - 0.03, 0.16)
+
+
+# ---- upright valve stations of the pipe hall
+
+
+@part
+def hall_station(K, m="blue", size=1.0):
+    """Remote valve in an upright line of radius R = 0.1 (axis z): ball valve between flanges, drive on its
+    side towards y, bypass with a needle valve, tap with a gauge. size = drive compared with the pipe."""
+    inset(K, parts.ball_body, (0, 0, 0), Z, Y)
+    inset(K, cap_drive, (0, 0.2 + 0.27 * size, 0), Z, Y, k=size, m=m)
+    for z in (-0.36, 0.36):
+        inset(K, weld_ring, (0, 0, z), Z)
+    K.mat("tubing")
+    line(
+        K, [(0.06, -0.05, -0.42), (0.19, -0.13, -0.42), (0.19, -0.13, 0.42), (0.06, -0.05, 0.42)], 0.010, 0.05
+    )
+    inset(K, needle_valve, (0.19, -0.13, 0.05), Z, (1, -0.6, 0), k=0.8)
+    K.mat("tubing")
+    turn(K, [(0.095, 0.02), (0.13, 0.018), (0.13, 0.011), (0.17, 0.011)], (0, 0, 0.45), -X, 10)
+    small_gauge(K, (-0.16, 0, 0.45), Z, (-0.5, -1, 0.1), 0.05)
