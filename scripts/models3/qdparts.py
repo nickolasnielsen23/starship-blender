@@ -24,6 +24,7 @@ from parts import X, Y, Z, bent, cable, fitting, nut, part, plate, rbox, screws,
 COL.update(
     {
         "qdPlate": (0.63, 0.59, 0.54),  # bare armour plate, taupe
+        "clampL": (0.76, 0.765, 0.755),  # light grey paint of the clamps
         "qdBlue": (0.10, 0.22, 0.48),  # blue hoses
         "qdPlateD": (0.40, 0.36, 0.32),  # the same where heat and soot have darkened it
         "qdAlu": (0.78, 0.79, 0.80),  # machined plates and couplings
@@ -307,6 +308,19 @@ def witness(K, p, d, w):
     K.mat("orange").beam(
         p + a * w * 0.2 + d * w * 0.62, p + a * w * 1.05 + d * w * 0.08, w * 0.12, w * 0.1, up=d
     )
+
+
+def hoist(K, p, d, r=0.034):
+    """Swivel hoist ring on a rusty spot of a plate, with its orange mark."""
+    p, d = V(*p), unit(V(*d))
+    a = unit(np.cross(d, Y if abs(d[1]) < 0.9 else X))
+    K.mat("rust")
+    turn(K, [(0, 1.7 * r), (0.003, 1.7 * r)], p, d, 14)
+    K.mat("orange")
+    turn(K, [(0.003, 0.9 * r), (0.5 * r, 0.9 * r), (0.6 * r, 0.7 * r)], p, d, 14)
+    K.mat("zinc")
+    turn(K, [(0.6 * r, 0.42 * r), (1.1 * r, 0.42 * r)], p, d, 6)
+    torus(K, p + d * r * 1.1 + a * r * 0.5, np.cross(d, a), 0.85 * r, 0.2 * r, 16, 6)
 
 
 def weld(K, p, d, r, w=0.011):
@@ -629,8 +643,8 @@ def latch_arm(K, s):
         (0.098, 0.088),
     ]
     holes = [
-        [(0.155, 0.045), (0.245, 0.063), (0.245, 0.018), (0.155, -0.02)],
-        [(0.29, 0.07), (0.385, 0.09), (0.385, 0.045), (0.29, 0.03)],
+        [(0.140, -0.040), (0.252, -0.018), (0.252, 0.080), (0.140, 0.062)],
+        [(0.285, -0.008), (0.405, 0.014), (0.405, 0.104), (0.285, 0.086)],
     ]
     K.mat("qdCast")
     punched(K, rounded(q, 0.012, 3), [rounded(h, 0.01, 3) for h in holes], (0, y + 0.02, 0), X, Z, 0.04)
@@ -972,7 +986,7 @@ def qd_shield(K):
         + [(i, i + m, (i + 1) % m + m, (i + 1) % m) for i in range(m)],
     )
     cheek = [
-        (0.37, 1.10),
+        (0.37, 1.146),
         (0.516, 0.735),
         (0.60, 0.768),
         (0.692, 0.797),
@@ -1003,7 +1017,7 @@ def qd_shield(K):
         (1.83, 1.438),
         (1.845, 1.53),
         (1.87, 1.614),
-        (1.91, 1.735),
+        (1.91, 1.75),
     ]
     c0, c1 = (1.06, 1.112), (1.323, 1.128)
     drop = [(c1[0] + 0.12 * math.cos(w), c1[1] + 0.12 * math.sin(w)) for w in np.linspace(-2.0, 1.95, 16)]
@@ -1421,27 +1435,33 @@ def qd_drop(K, kind="braided", side=1):
 
 @part
 def qd_door(K):
-    """Leaf of a hood's side door, 0.776 x 1.926 m: armour plate with the hinge at x = 0, ribs, latches; the
-    outside is at y = 0 and the ribs stand towards -y."""
+    """Leaf of a hood's side door, 0.776 x 1.926 m: thick armour plate with its hinge at x = 0, three flat
+    brackets with two rows of holes on the inside, latch bolts with rod and handle. Outside at y = 0."""
     w, h = 0.776, 1.926
     K.mat("qdPlate")
     punched(K, slot2((w / 2, h / 2), w, h, 0.05), [], (0, 0, 0), X, Z, 0.04)
-    for x in (0.16, 0.60):
-        rbox(K, (x, -0.075, h / 2), (0.05, 0.075, h - 0.12), 0.006)
-    for z in (0.22, 0.97, 1.71):
-        K.beam((0.02, -0.125, z), (w - 0.03, -0.125, z), 0.06, 0.05, up=Z)
-        # fork arms that carry the leaf round the frame, as seen on an open door
-        q = rounded(
-            [(0.02, -0.03), (0.02, -0.36), (0.11, -0.36), (0.13, -0.12), (0.22, -0.03)],
-            [0, 0.04, 0.04, 0.05, 0],
-            5,
-        )
-        for e in (-0.045, 0.02):
-            punched(K, q, [ring2((0.065, -0.31), 0.018, 12)], (0, 0, z + e), X, Y, 0.028)
-        K.mat("steelD").tube((-0.012, -0.05, z - 0.1), (-0.012, -0.05, z + 0.1), 0.022, 14)
+    q = [
+        (0.02, -0.035),
+        (0.02, -0.33),
+        (0.05, -0.36),
+        (0.12, -0.36),
+        (0.16, -0.30),
+        (w - 0.10, -0.10),
+        (w - 0.10, -0.035),
+    ]
+    holes = [ring2((0.24 + 0.092 * i, -0.215 + 0.031 * i), 0.020, 12) for i in range(4)]
+    holes += [ring2((0.10 + 0.092 * i, -0.095), 0.022, 12) for i in range(6)]
+    holes += [ring2((0.10, -0.19), 0.026, 12), ring2((0.082, -0.315), 0.022, 14)]
+    for z in (0.22, 0.963, 1.706):
         K.mat("qdPlate")
+        punched(K, rounded(q, 0.02, 3), holes, (0, 0, z - 0.012), X, Y, 0.024)
+        for e in (-0.055, 0.055):  # eye doubled where the pin goes through
+            turn(K, [(-0.012, 0.045), (0.012, 0.045)], (0.082, -0.315, z + e * 0.45), Z, 18)
+        K.beam((0.03, -0.045, z - 0.018), (w - 0.11, -0.045, z - 0.018), 0.018, 0.012, up=Z)
+        K.mat("steelD").tube((-0.012, -0.05, z - 0.1), (-0.012, -0.05, z + 0.1), 0.022, 14)
+        K.mat("qdChrome").tube((0.082, -0.315, z - 0.07), (0.082, -0.315, z + 0.07), 0.018, 14)
     K.mat("zinc")
-    for z in (0.12, 0.6, 1.33, 1.82):  # latch bolts on the free edge
+    for z in (0.12, 0.6, 1.326, 1.806):  # latch bolts on the free edge
         turn(K, [(-0.02, 0.022), (0.03, 0.022), (0.03, 0.014), (0.05, 0.014)], (w - 0.045, -0.07, z), X, 14)
         nut(K, (w - 0.09, -0.04, z), -Y, 0.03, 0.4)
     K.mat("castG").tube((w - 0.075, -0.09, 0.1), (w - 0.075, -0.09, 1.84), 0.009, 8)
@@ -1453,10 +1473,11 @@ def qd_door(K):
 
 @part
 def qd_clamp(K):
-    """One of the 20 hold-down clamps between the outer engines. Seen from above in the photos: two cheeks with
-    a round nose that reach to 3.85 m from the axis well below the deck, a bright ribbed cylinder between them, a
-    bright ball on top, plates left and right. Guessed: everything below, and that the shoe carries the lower edge
-    of the skirt at z = -1.8 while the tongue holds it from outside."""
+    """One of the 20 hold-down clamps between the outer engines. Seen from above in the photos: two light grey
+    cheeks with stepped edges, a large hole and a chamfered nose that reaches to 3.9 m from the axis well below
+    the deck; between them a bright block with a grid of ribs, a short bar with a ball, a cross pin in the nose;
+    a flap under it, wall plates left and right. Guessed: everything below, the tongue, and that the block
+    carries the lower edge of the skirt, at z = -1.8."""
     # wall bracket
     K.mat("steelD")
     rbox(K, (5.755, 0, -1.95), (0.05, 0.92, 3.3), 0.008)
@@ -1476,40 +1497,76 @@ def qd_clamp(K):
     K.mat("zinc")
     for y in (-0.4, 0.4):
         for z in np.arange(-3.4, -0.4, 0.42):
-            nut(K, (5.73, y, z), -X, 0.04, 0.4)
-    # jaw: two cheeks with openings, nose, shoe, tongue
+            nut(K, (5.73, y, z), -X, 0.04, 0)
+    # jaw: two cheeks with openings, nose, block, tongue
     q = [
         (5.45, -2.05),
         (5.38, -2.42),
         (4.95, -2.62),
         (4.35, -2.52),
-        (3.98, -2.33),
-        (3.85, -2.12),
-        (3.93, -1.93),
+        (4.02, -2.36),
+        (3.90, -2.20),
+        (3.90, -1.98),
     ]
     q += [
-        (4.12, -1.86),
-        (4.66, -1.86),
-        (4.86, -1.62),
+        (4.00, -1.88),
+        (4.20, -1.88),
+        (4.20, -1.83),
+        (4.72, -1.83),
+        (4.72, -1.70),
+        (4.84, -1.70),
+        (4.84, -1.42),
+    ]
+    q += [
+        (4.92, -1.42),
         (4.93, -1.0),
-        (5.06, -0.42),
+        (5.02, -1.0),
+        (5.02, -0.62),
+        (5.08, -0.42),
         (5.26, -0.34),
         (5.42, -0.55),
     ]
-    q = rounded(q, [0.08, 0.08, 0.1, 0.1, 0.13, 0.16, 0.1, 0.04, 0.05, 0.08, 0.1, 0.09, 0.09, 0.09], 4)
+    q = rounded(q, [0.08, 0.08, 0.1, 0.1, 0.05, 0.05, 0.05, 0.05] + [0.012] * 10 + [0.08, 0.09, 0.09], 3)
     holes = [ring2((5.27, -2.2), 0.075, 20), slot2((4.42, -2.2), 0.42, 0.2), ring2((4.93, -2.2), 0.12, 20)]
     holes += [slot2((5.12, -1.35), 0.16, 0.55), ring2((5.2, -0.72), 0.075, 20)]
     for s in (-1, 1):
-        K.mat("concL")
+        K.mat("clampL")
         punched(K, q, holes, (0, s * 0.215 + 0.025, 0), X, Z, 0.05)
         K.mat("castG")
         for c, r in (((5.27, -2.2), 0.075), ((5.2, -0.72), 0.075)):
             turn(K, [(0.15, r + 0.05), (0.262, r + 0.05), (0.266, r + 0.045)], (c[0], 0, c[1]), Y * s, 28)
+        # keeper with its bolts and a doubler round the eye of the arm, weld along the spacer block
+        K.mat("castG")
+        rbox(K, (4.70, s * 0.252, -2.03), (0.30, 0.026, 0.12), 0.006)
+        rbox(K, (5.06, s * 0.250, -0.98), (0.10, 0.022, 0.34), 0.006)
+        for p in ((4.60, -2.03), (4.70, -2.03), (4.80, -2.03), (5.06, -0.88), (5.06, -1.08)):
+            witness(K, (p[0], s * 0.263, p[1]), Y * s, 0.036)
+        K.mat("steelD")
+        for a, b in (((3.98, -2.06), (4.22, -2.06)), ((4.62, -2.34), (4.90, -2.34))):
+            K.tube((a[0], s * 0.187, a[1]), (b[0], s * 0.187, b[1]), 0.012, 6)
     K.mat("castG")
-    rbox(K, (4.1, 0, -2.2), (0.24, 0.38, 0.3), 0.05)
+    rbox(K, (4.30, 0, -2.30), (0.24, 0.38, 0.26), 0.05)
     rbox(K, (4.75, 0, -2.42), (0.3, 0.38, 0.16), 0.02)
     K.mat("steel")
-    rbox(K, (4.46, 0, -1.845), (0.42, 0.36, 0.085), 0.01)  # shoe
+    rbox(K, (4.51, 0, -1.93), (0.46, 0.384, 0.20), 0.012)  # block under the skirt, with its grid of ribs
+    for x in (4.30, 4.43, 4.59, 4.72):
+        rbox(K, (x, 0, -1.817), (0.026, 0.372, 0.034), 0.004)
+    for y in (-0.176, 0.0, 0.176):
+        rbox(K, (4.51, y, -1.819), (0.44, 0.024, 0.030), 0.004)
+    K.mat("castG")
+    rbox(K, (4.17, 0, -1.955), (0.24, 0.10, 0.07), 0.01)  # bar to the ball
+    for y in (-0.145, 0.145):
+        rbox(K, (4.20, y, -1.95), (0.10, 0.09, 0.10), 0.01)
+    K.mat("qdChrome")
+    turn(
+        K,
+        [(0.055 * math.sin(w), max(0.055 * math.cos(w), 1e-3)) for w in np.linspace(-1.57, 1.57, 9)],
+        (4.05, 0, -1.93),
+        Z,
+        20,
+    )
+    K.mat("steelD").tube((3.985, -0.19, -2.07), (3.985, 0.19, -2.07), 0.062, 24)
+    K.mat("steel")
     rbox(K, (4.72, 0, -1.53), (0.32, 0.17, 0.2), 0.02)
     rbox(K, (4.53, 0, -1.53), (0.07, 0.13, 0.14), 0.012)  # tongue
     K.mat("steelD")
@@ -1518,6 +1575,15 @@ def qd_clamp(K):
     for y in (-0.12, 0.12):
         for z in (-1.61, -1.39):
             nut(K, (4.785, y, z), -X, 0.032, 0.3)
+    # flap below the nose with its two hinge knuckles
+    K.mat("clampL")
+    punched(K, slot2((0, 0.24), 0.62, 0.46, 0.02), [], (5.20, 0, -3.02), -Y, unit(V(-0.42, 0, -0.9)), 0.02)
+    for y in (-0.28, 0.28):
+        K.beam((5.19, y, -3.04), (5.01, y, -3.43), 0.02, 0.05, up=X)
+    K.mat("steelD")
+    for y in (-0.2, 0.2):
+        K.tube((5.21, y - 0.07, -3.01), (5.21, y + 0.07, -3.01), 0.026, 14)
+        rbox(K, (5.26, y, -3.01), (0.10, 0.1, 0.03), 0.004)
     # pins
     for (x, z), r in (((5.27, -2.2), 0.075), ((5.2, -0.72), 0.07)):
         K.mat("qdChrome").tube((x, -0.40, z), (x, 0.40, z), r, 24)
@@ -1628,14 +1694,16 @@ def qd_lid(K, m="white"):
     n = n if n[2] > 0 else -n
     L = float(np.linalg.norm(b - a))
     e = -1.0 if np.cross(u, Y)[2] < 0 else 1.0  # so that the thickness goes down from the top face
-    out = [(0, -0.40), (0.26, -0.625), (L, -0.625), (L, 0.625), (0.26, 0.625), (0, 0.40)]
+    out = [(0, -0.47), (0.45, -0.625), (L, -0.625), (L, 0.625), (0.45, 0.625), (0, 0.47)]
     K.mat(m)
     punched(K, out, [], a, u, Y, -0.03 * e)
+    foot = [(-0.055, -0.49), (0.43, -0.665), (L, -0.625), (L, 0.625), (0.43, 0.665), (-0.055, 0.49)]
+    for k in range(6):  # rim: folded outwards on the three inner sides
+        P, Q = (a + u * p + Y * q - n * 0.015 for p, q in (out[k], out[(k + 1) % 6]))
+        R, S = (a + u * p + Y * q - n * 0.150 for p, q in (foot[k], foot[(k + 1) % 6]))
+        K.slab([P, Q, S, R], 0.02)
+        K.slab([R, S, Q, P], 0.004)
     K.mat("qdPlate")
-    for (p, q), (r, s) in zip(out, out[1:] + out[:1]):
-        P, Q = a + u * p + Y * q - n * 0.09, a + u * r + Y * s - n * 0.09
-        c = (a + u * L / 2 - n * 0.09 - (P + Q) / 2) * 0.02
-        K.beam(P + c, Q + c, 0.03, 0.125, up=n)
     pockets = [slot2((0.42, y), 0.30, 0.46, 0.05) for y in (-0.29, 0.29)]
     pockets += [slot2((0.80, y), 0.30, 0.46, 0.05) for y in (-0.29, 0.29)]
     pockets += [slot2((0.13, 0), 0.14, 0.5, 0.05)]
@@ -1646,10 +1714,8 @@ def qd_lid(K, m="white"):
         K.beam(a + u * 0.27 + Y * y - n * 0.07, a + u * L * 0.98 + Y * y - n * 0.07, 0.025, 0.08, up=n)
     K.beam(a + u * 0.61 - Y * 0.6 - n * 0.07, a + u * 0.61 + Y * 0.6 - n * 0.07, 0.025, 0.08, up=n)
     K.beam(a + u * 0.24 - Y * 0.55 - n * 0.07, a + u * 0.24 + Y * 0.55 - n * 0.07, 0.025, 0.08, up=n)
-    K.mat("zinc")
-    for p, q in ((L - 0.09, -0.53), (L - 0.09, 0.53), (0.33, -0.53), (0.33, 0.53), (0.09, 0.0)):
-        turn(K, [(0, 0.034), (0.006, 0.034)], a + u * p + Y * q, n, 16)
-        nut(K, a + u * p + Y * q + n * 0.006, n, 0.036, 0.3)
+    for p, q in ((L - 0.10, -0.42), (L - 0.10, 0.42), (0.20, 0.0)):
+        hoist(K, a + u * p + Y * q, n)
     K.mat("rust")
     for y in (-0.31, 0.31):  # hinge blocks on the arms
         rbox(K, a + u * 0.62 + Y * y - n * 0.17, (0.3, 0.09, 0.09), 0.012)
@@ -1790,19 +1856,32 @@ def qd_rear(K):
 
 @part
 def ring_bay(K):
-    """Wall of the deck opening between two clamps: bolted armour plate with two slots, the ring main with
-    collars, bracket and a branch, cables on the shelf below. x = distance from the axis, z from the deck's edge.
-    The plate and its slots are seen in the photos; the pipes are guessed."""
+    """Wall of the deck opening between two clamps: cream bolted plate with one rusty slot, triangular ribs over
+    the gutter at its foot (seen from above in the photos); ring main with collars, bracket and a branch
+    (guessed). x = distance from the axis, z from the deck's edge."""
     K.mat("concL")
     q = rounded([(-0.40, -3.35), (0.40, -3.35), (0.40, -0.20), (-0.40, -0.20)], 0.04, 3)
-    holes = [slot2((0, z), 0.26, 0.09) for z in (-0.95, -1.40)]
+    holes = [slot2((0.05, -1.32), 0.56, 0.11, 0.02)]
     punched(K, q, holes, (5.735, 0, 0), Y, Z, 0.035)
+    K.mat("rust")
+    rbox(K, (5.785, 0.05, -1.32), (0.02, 0.60, 0.15), 0.002)
+    for z in (-1.262, -1.378):
+        rbox(K, (5.742, 0.05, z), (0.03, 0.56, 0.008), 0.001)
     K.mat("black")
-    for z in (-0.95, -1.40):
-        rbox(K, (5.785, 0, z), (0.02, 0.32, 0.14), 0.002)
-    K.mat("steelD")
-    for z in (-0.89, -1.34):  # rain lips over the slots
-        rbox(K, (5.715, 0, z), (0.05, 0.32, 0.012), 0.002)
+    rbox(K, (5.772, 0.05, -1.335), (0.01, 0.50, 0.05), 0.002)
+    K.mat("concL")
+    for y in (-0.42, 0.0, 0.42):  # ribs of the gutter
+        r = math.hypot(5.70, y) - 5.70
+        punched(
+            K,
+            [(5.17 - r, -3.685), (5.735 - r, -3.685), (5.735 - r, -3.16), (5.66 - r, -3.16)],
+            [ring2((5.60, -3.52), 0.05, 14)],
+            (0, y + 0.006, 0),
+            X,
+            Z,
+            0.012,
+        )
+    K.slab([(5.18, -0.42, -3.60), (5.18, 0.42, -3.60), (5.18, 0.42, -3.69), (5.18, -0.42, -3.69)], 0.012)
     for y in (-0.35, 0.35):
         for z in np.arange(-3.25, -0.2, 0.58):
             witness(K, (5.735, y, z), -X, 0.034)
@@ -1833,16 +1912,6 @@ def ring_bay(K):
         unit(V(-0.17, 0, 0.1)),
         14,
     )
-    K.mat("rubber")
-    for r, z in ((5.36, -3.665), (5.41, -3.67), (5.45, -3.665)):
-        sweep(
-            K,
-            np.array([(r * math.cos(w), r * math.sin(w), z + 0.004 * math.sin(40 * w + r)) for w in a]),
-            0.017,
-            8,
-        )
-    K.mat("zinc")
-    rbox(K, (5.405, 0.0, -3.645), (0.16, 0.03, 0.012), 0.002)
 
 
 # ---- one complete disconnect, connected

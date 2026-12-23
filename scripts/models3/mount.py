@@ -35,6 +35,8 @@ COL["hoodStreak"] = (0.57, 0.53, 0.49)
 COL["hoodBright"] = (0.76, 0.76, 0.75)
 COL["hoodRust"] = (0.36, 0.21, 0.13)
 COL["hoodPrimer"] = (0.40, 0.44, 0.38)
+COL["mountRim"] = (0.52, 0.47, 0.42)
+COL["mountPlug"] = (0.76, 0.73, 0.68)
 COL["mountStain"] = (0.46, 0.38, 0.32)  # streaks on the east ramp, by eye
 
 YAW = -9.25
@@ -394,7 +396,7 @@ def coping(K, sx):
 
 def deck(K):
     """flat border, then four very shallow facets meeting on hips that rise to the round opening; steel plate
-    with rows of water holes parallel to the edges. The solved photos show less than 0.2 m of rise"""
+    with rows of plug welds parallel to the edges. The solved photos show less than 0.2 m of rise"""
     x0, x1, y0, y1 = -9.3, 9.05, -8.75, 9.7
     yn, rise = 10.0, 0.17
 
@@ -438,7 +440,7 @@ def deck(K):
     for a, b in zip(q, q[1:] + q[:1]):
         K.beam(top(a), top(b), 0.07, 0.03)
     K.mat("steelD").beam((-XD, -9.3, Z), (XD, -9.3, Z), 0.1, 0.05)
-    K.mat("concD")
+    holes = []  # rows of plug welds that hold the plates to the girders
     for ax, edge, lo, hi in ((0, x0, y0, y1), (0, x1, y0, y1), (1, y0, x0, x1), (1, y1, x0, x1)):
         for d in (0.75, 1.5, 2.3, 3.1):
             c = edge - math.copysign(d, edge)
@@ -447,7 +449,12 @@ def deck(K):
                 if math.hypot(*p) < RH + 0.25:
                     continue
                 h = top(p)
-                K.tube(h - V(0, 0, 0.02), h + V(0, 0, 0.012), 0.055, 5)
+                holes.append(h)
+    w = [2 * math.pi * k / 12 for k in range(12)]
+    ring = [V(math.cos(a), math.sin(a), 0) for a in w]
+    for h in holes:  # plug welds: ground flat, lighter than the plate, with a darker rim
+        K.mat("mountRim").add([h + e * 0.066 + V(0, 0, 0.003) for e in ring], [tuple(range(12))])
+        K.mat("mountPlug").add([h + e * 0.055 + V(0, 0, 0.005) for e in ring], [tuple(range(12))])
     lips(K, yn)
 
 
@@ -582,19 +589,19 @@ def bead(K, pts, r=0.012, m="hoodSeam"):
         K.tube(a, b, r, 6)
 
 
-def blots(K, rg, spot, n, size, m, lift=0.004, long=1.0):
+def blots(K, rg, spot, n, size, m, lift=0.004, long=1.0, keep=0.04):
     """n irregular flat patches (rust, bare metal, peeled paint) on a surface; spot(u, v) gives point and the two
-    directions of the surface for u, v in 0..1"""
+    directions of the surface for u, v in 0..1; keep = share of v left free at both ends"""
     K.mat(m)
+    w = np.linspace(0, 2 * math.pi, 15)[:-1]
     for _ in range(n):
-        p, a, b = spot(rg.uniform(0.04, 0.96), rg.uniform(0.04, 0.96))
-        nn = unit(np.cross(a, b)) * lift
-        r = size * rg.uniform(0.4, 1.3)
-        w = np.linspace(0, 2 * math.pi, 11)[:-1]
-        e = r * rg.uniform(0.55, 1.25, 10)
+        p, a, b = spot(rg.uniform(0.04, 0.96), rg.uniform(keep, 1 - keep))
+        up = unit(np.cross(a, b)) * lift
+        e = 1 + sum(rg.uniform(-0.3, 0.3) / k**0.5 * np.cos(k * w + rg.uniform(0, 6.3)) for k in (2, 3, 4, 5))
+        e = size * rg.uniform(0.35, 1.3) * np.clip(e, 0.35, 1.7)
         K.add(
-            [p + nn + a * (math.cos(k) * h) + b * (math.sin(k) * h * long) for k, h in zip(w, e)],
-            [tuple(range(10))],
+            [p + up + a * (math.cos(k) * h) + b * (math.sin(k) * h * long) for k, h in zip(w, e)],
+            [tuple(range(14))],
         )
 
 
@@ -646,7 +653,8 @@ def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
             (s0 + 0.29, b0 - 0.03, 16.0),
             (s0 + 0.31, cw - 0.02, Z),
         ]
-        panel(K.mat("hoodDark"), q[::-1] if sg > 0 else [(p[0], -p[1], p[2]) for p in q], 0.04)
+        for tri in ((q[0], q[1], q[3]), (q[1], q[2], q[3])):
+            panel(K.mat("hoodDark"), tri[::-1] if sg > 0 else [(p[0], -p[1], p[2]) for p in tri], 0.03)
         q = [V(p[0], sg * p[1], p[2]) for p in q]
         bead(K, [q[0], q[1]], 0.014)
         bead(K, [q[1], q[2]], 0.014)
@@ -690,7 +698,7 @@ def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
                 unit(up(s0 + 1, 1) - up(s0 + 1, 0)) * 1.0,
             )
 
-        blots(K, rg, spot, 9, 0.05, "hoodStreak", 0.0035, 7.0)
+        blots(K, rg, spot, 12, 0.035, "hoodStreak", 0.0035, 9.0, 0.28)
         blots(K, rg, spot, 5, 0.035, "hoodBright", 0.004, 1.3)
         # lower wall with the door opening, bolted inner frame, seams
         ds, dw, dz0, dz1 = s0 + 1.20, 0.796, Z + 0.06, Z + 2.006
@@ -750,7 +758,7 @@ def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
 
     blots(K, rg, front, 6, 0.07, "hoodBright", 0.004)
     blots(K, rg, front, 7, 0.06, "hoodRust", 0.0045, 0.35)
-    blots(K, rg, front, 8, 0.05, "hoodStreak", 0.0035, 5.0)
+    blots(K, rg, front, 8, 0.035, "hoodStreak", 0.0035, 6.0, 0.22)
     # roof plate with its lip all round, three lifting lugs, seam
     q = [
         (s0 - 0.07, w0 + 0.05, zf),
@@ -765,9 +773,21 @@ def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
     m = [(s0 - 0.06, 0, zf + 0.002), (s1 + 0.04, 0, zr + 0.012)]
     bead(K, m, 0.010)
     slope = unit(V(*m[1]) - V(*m[0]))
-    for s, c in ((s0 + 0.55, 0.0), (s0 + 1.95, -0.77), (s0 + 1.95, 0.77)):
-        z = zf + (zr - zf) * (s - s0) / (s1 - s0)
-        parts.lifting_lug(K, (s, c, z), slope, (0, 0, 1), m="steel")
+    f = (zr - zf) / (s1 - s0)
+    for s, c in ((s0 + 0.95, -0.72), (s0 + 0.95, 0.72), (s1 - 0.45, 0)):
+        parts.lifting_lug(K, (s, c, zf + f * (s - s0)), slope, (0, 0, 1), m="steel")
+    p = [V(s0 + 0.16, c, zf + f * 0.16) for c in (-w0 + 0.22, 0.0, w0 - 0.22)]
+    for e in p:  # front row: hoist rings with an orange cord through them
+        qd.hoist(K, e, (0, 0, 1), 0.06)
+    K.mat("orange")
+    for e, g in zip(p, p[1:]):
+        parts.bent(
+            K,
+            [e + V(0.02, 0, 0.09), e + V(0.12, 0.25, 0.02), g + V(0.14, -0.3, 0.02), g + V(0.02, 0, 0.09)],
+            0.012,
+            0.15,
+            7,
+        )
     # the disconnect itself
     qd.disconnect(K, (PORT[0], 0, PORT[1]), (1, 0, 0), foot is not None)
     # casing over the edge: roof strip, sloping side faces down to a fold, sheet joints, edges
@@ -824,8 +844,9 @@ def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
         e = unit(V(hs[i] - hs[i - 1], 0, roof(hs[i]) - roof(hs[i - 1])))
         return V(s, c, roof(s)), e, V(0, 1, 0)
 
-    blots(K, rg, peel, 130, 0.10, "grey", 0.012, 0.8)
-    blots(K, rg, peel, 60, 0.04, "hoodPrimer", 0.014, 0.8)
+    blots(K, rg, peel, 90, 0.12, "grey", 0.005, 0.8)
+    blots(K, rg, peel, 220, 0.035, "grey", 0.005, 0.8)
+    blots(K, rg, peel, 60, 0.04, "hoodPrimer", 0.007, 0.8)
     for sg in (-1, 1):
 
         def facet(u, v, sg=sg):
