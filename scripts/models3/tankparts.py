@@ -617,7 +617,7 @@ def tk_tape(K):
         t = unit(np.cross(Z, d))
         for name, q in (("red", 0.5), ("label", 1.5)):
             K.mat(name)
-            plate(K, a + d * q + Z * 0.0004 * i, d / 2, t * 0.022, Z, 0.001)
+            plate(K, a + d * q + Z * 0.0007 * i, d / 2, t * 0.022, Z, 0.001)
 
 
 @part
