@@ -26,6 +26,7 @@ import math
 
 import numpy as np
 
+import steelwork
 from kit import COL, Kit, V, unit
 from pad1 import height as ground
 
@@ -43,7 +44,6 @@ COLOURS = {
     "ivory": (0.88, 0.83, 0.77),  # first three
     "beige": (0.86, 0.79, 0.70),  # next five, and the banded pair
     "linen": (0.83, 0.74, 0.63),  # next four
-    "fins": (0.44, 0.44, 0.41),  # weathered aluminium fins of the vaporisers
     # northern exchanger group, late 2026 aerial photo: sunlit cladding and heater panels against the pad
     "cladding": (0.62, 0.59, 0.54),
     "buffpanel": (0.52, 0.45, 0.37),
@@ -1691,59 +1691,6 @@ def head_rack_arches(K):
     black_run(K, [(x, -4.15, 7.56), (x, -4.15, PAD)], 0.26)
 
 
-def vaporiser(K, u, v, wide, deep, top, braced=4, tubes=11, foot=2.0, rails=()):
-    """Ambient vaporiser: a bundle of upright finned tubes in a light braced frame, top at height top.
-
-    wide and deep are the frame's sides along x and y; braced = number of frame panels with crossed braces,
-    counted from the foot (0 for the plain single units); foot = lower end of the fins; rails = heights of the
-    cross rails where they are not evenly spaced. Legs, comb rails, panels and the low bent tubes on
-    top: ground pictures of 5 November 2026."""
-    base = 0.35
-    K.mat("concL").box(
-        (u - wide / 2 - 0.3, v - deep / 2 - 0.3, 0), (u + wide / 2 + 0.3, v + deep / 2 + 0.3, base)
-    )
-    K.mat("fins")
-    a, b = wide / 2 - 0.12, deep / 2 - 0.12
-    m = max(4, round(2 * b / 0.27))
-    for i in range(tubes):
-        for j in range(m):
-            if 0 < i < tubes - 1 and 0 < j < m - 1 and (i + j) % 2:
-                continue  # hidden inside the bundle
-            x, y = u - a + 2 * a * (i + 0.5) / tubes, v - b + 2 * b * (j + 0.5) / m
-            K.beam((x, y, foot), (x, y, top - 0.35), 0.21, 0.025)
-            K.beam((x, y, foot), (x, y, top - 0.35), 0.025, 0.21)
-    K.mat("alu")
-    for i in range(tubes):  # each row of tubes is joined over the top by a bent pipe, and below the fins
-        x = u - a + 2 * a * (i + 0.5) / tubes
-        for z, k in ((top - 0.4, 0.32), (foot, -0.3)):
-            K.pipe(
-                [(x, v - b, z), (x, v - b + 0.25, z + k), (x, v + b - 0.25, z + k), (x, v + b, z)], 0.05, 8
-            )
-    legs = [(u + sx * wide / 2, v + sy * deep / 2) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    for q in legs:
-        K.beam((*q, base), (*q, top - 0.3), 0.15)
-        K.cbox((*q, base + 0.02), (0.34, 0.34, 0.04))
-    levels = [foot, *rails, top - 0.3] if rails else np.linspace(foot, top - 0.3, 5)
-    for i, z in enumerate(levels):
-        if not braced and i in (1, 3):
-            continue
-        for k in range(4):
-            p, q = legs[k], legs[(k + 1) % 4]
-            K.beam((*p, z), (*q, z), 0.1, 0.22 if i in (0, 2) else 0.12)
-            if i < min(braced, 4):
-                cross(K, p, q, z, levels[i + 1], 0.09)
-            if i in (0, 2):  # comb of short plates that holds the fins
-                n = 9
-                for j in range(n):
-                    c = V(*p, z - 0.19) + (V(*q, 0) - V(*p, 0)) * (j + 0.5) / n
-                    K.cbox(c, (0.09, 0.09, 0.2))
-    for k in range(4):  # raking struts between the legs
-        p, q = V(*legs[k], 0), V(*legs[(k + 1) % 4], 0)
-        for a0, b0 in ((p, q), (q, p)):
-            c = a0 + (b0 - a0) * 0.42
-            K.beam((*a0[:2], base + 0.15), (*c[:2], foot - 0.1), 0.1)
-
-
 def vent_silencer(K, u, v):
     """Upright vent with a plate collar inside a black guard frame."""
     K.mat("concD").lathe(
@@ -1770,14 +1717,14 @@ def vaporisers(K):
     K.frame((*SOUTH, FLOOR), YAW)
     west, east = (54.65, 58.55, 62.45), (94.6, 98.5, 102.4, 106.3)
     for u in west:  # the outer row has two tall crossed panels and plain fins above them
-        vaporiser(K, u, 37.65, 2.5, 2.25, 14.7, tubes=10, foot=2.6)
-        vaporiser(K, u, 41.5, 2.5, 2.25, 14.7, 2, tubes=10, foot=2.7, rails=(6.2, 10.9))
+        steelwork.vaporiser(K, (u, 37.65, 0))
+        steelwork.vaporiser(K, (u, 41.5, 0), braced=2)
     for u in east:
         for v in (36.95, 40.75):
-            vaporiser(K, u, v, 2.5, 2.25, 13.7, tubes=10, foot=2.5)
-    vaporiser(K, 78.1, 39.2, 2.4, 2.2, 9.55, 0, tubes=6)
+            steelwork.vaporiser(K, (u, v, 0), h=13.7, foot=2.5)
+    steelwork.vaporiser(K, (78.1, 39.2, 0), w=2.4, d=2.2, h=9.55, foot=2.0, nx=8, ny=8, braced=0)
     K.mat("alu").tube((76.6, 39.4, 9.75), (79.45, 39.4, 9.75), 0.08, 12)
-    vaporiser(K, 78.2, 36.4, 2.3, 2.2, 7.5, 0, tubes=8)
+    steelwork.vaporiser(K, (78.2, 36.4, 0), w=2.3, d=2.2, h=7.5, foot=2.0, nx=8, ny=8, braced=0)
     for u, v in ((75.4, 40.0), (81.1, 40.2)):
         vent_silencer(K, u, v)
     # bare manifold along the outer feet of each group, round an elbow at the east end and back to the rack
@@ -1837,8 +1784,8 @@ def vaporisers(K):
     K.frame((*SOUTH, 0), YAW)  # heights of the shed are absolute, the eastern group stands down on the lane
     shed(K)
     for k in range(6):
-        vaporiser(K, 171.5 - 3.95 * k, 39.6, 2.9, 2.5, 13.6)
-    vaporiser(K, 174.9, 36.4, 2.6, 2.4, 9.6, 0, tubes=10)
+        steelwork.vaporiser(K, (171.5 - 3.95 * k, 39.6, 0), w=2.9, d=2.5, h=13.6, foot=2.0, nx=10, braced=4)
+    steelwork.vaporiser(K, (174.9, 36.4, 0), w=2.6, d=2.4, h=9.6, foot=2.0, nx=10, braced=0)
     tall_tank(K, 180.6, 39.9, 1.95, 0.35, 16.2, "ivory")
 
 

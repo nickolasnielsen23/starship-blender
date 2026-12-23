@@ -22,9 +22,10 @@ class Batch extends THREE.BatchedMesh {
 // Takes the meshes out of the scene and returns [{ batch, meshes }], where instance i of a batch draws meshes[i].
 // The meshes' world matrices must be up to date.
 export function makeBatches(meshes, materialFor) {
-  const kinds = new Map();
+  const kinds = new Map(), known = new Map();   // copies of a part share one geometry, which is stored once
   for (const m of meshes) {
-    const g = new THREE.BufferGeometry();
+    const g = known.get(m.geometry) ?? new THREE.BufferGeometry();
+    if (!known.has(m.geometry)) known.set(m.geometry, g);
     for (const [name, a] of Object.entries(m.geometry.attributes)) g.setAttribute(name, padded(a));
     g.setIndex(m.geometry.index);
     g.boundingBox = m.geometry.boundingBox; g.boundingSphere = m.geometry.boundingSphere;   // from the file; slow to work out
@@ -33,10 +34,12 @@ export function makeBatches(meshes, materialFor) {
     kinds.get(key).push({ m, g });
   }
   return [...kinds.values()].map(items => {
-    const total = f => items.reduce((n, { g }) => n + f(g), 0), list = items.map(({ m }) => m);
+    const single = [...new Set(items.map(({ g }) => g))], stored = new Map(), list = items.map(({ m }) => m);
+    const total = f => single.reduce((n, g) => n + f(g), 0);
     const batch = new Batch(items.length, total(g => g.attributes.position.count), total(g => g.index.count), materialFor(list));
     for (const { m, g } of items) {
-      batch.setMatrixAt(batch.addInstance(batch.addGeometry(g)), m.matrixWorld);
+      if (!stored.has(g)) stored.set(g, batch.addGeometry(g));
+      batch.setMatrixAt(batch.addInstance(stored.get(g)), m.matrixWorld);
       m.removeFromParent();
     }
     batch.castShadow = list[0].castShadow; batch.receiveShadow = true;

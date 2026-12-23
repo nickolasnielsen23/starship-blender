@@ -5,8 +5,10 @@ K = Kit("GRP_name"); K.mat("steel"); K.box(...); ...; K.done() -> one object per
 
 import math
 
+import bmesh
 import bpy
 import numpy as np
+from mathutils import Matrix
 
 import materials
 import textures
@@ -67,12 +69,16 @@ def unit(v):
     return v / (np.linalg.norm(v) or 1)
 
 
+LIBRARY = {}  # meshes of the parts used so far, by part and look: see Kit.place
+
+
 class Kit:
     def __init__(s, name):
         s.name = name
         s.d = {}
         s.T = np.eye(4)
         s.rng = np.random.default_rng(len(name))  # part tones only: models use their own generators
+        s.copies = []
         s.mat("steel")
 
     def mat(s, m):
@@ -364,18 +370,28 @@ class Kit:
                 s.cur = m0
         s.cur = m0
 
-    def done(s):
-        root = bpy.data.objects.new(s.name, None)
-        bpy.context.scene.collection.objects.link(root)
-        nf = 0
+    def place(s, build, look, at, x=(1, 0, 0), z=(0, 0, 1), k=1.0):
+        """One more copy of a part from parts.py. All copies share their meshes, so a part may be rich in
+        detail however often it is used. at = its origin, x and z = where its own axes point, k = scale."""
+        x = unit(V(*x))
+        z = V(*z) - x * (V(*z) @ x)
+        if np.linalg.norm(z) < 0.02:
+            z = s._fr(V(0, 0, 0), x)[2]
+        z = unit(z)
+        M = np.eye(4)
+        M[:3, :3] = np.array([x, np.cross(z, x), z]).T * k
+        M[:3, 3] = at
+        s.copies.append((build, look, s.T @ M))
+
+    def meshes(s, prefix):
+        """[(material, mesh)] of what has been drawn so far"""
+        out = []
         for m, (v, f, tone) in s.d.items():
             if not v:
                 continue
-            me = bpy.data.meshes.new(s.name[4:] + "_" + m)
+            me = bpy.data.meshes.new(prefix + m)
             me.from_pydata(v, [], f)
             me.validate()
-            import bmesh
-
             bm = bmesh.new()
             bm.from_mesh(me)
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -386,10 +402,33 @@ class Kit:
             textures.apply(me, me.materials[0], COL[m])
             me.shade_smooth()
             me.set_sharp_from_angle(angle=math.radians(35))
-            o = bpy.data.objects.new(me.name, me)
+            out.append((m, me))
+        return out
+
+    def done(s):
+        root = bpy.data.objects.new(s.name, None)
+        bpy.context.scene.collection.objects.link(root)
+
+        def show(name, m, me):
+            o = bpy.data.objects.new(name, me)
             o.color = (*COL[m], 1)
             o.parent = root
             bpy.context.scene.collection.objects.link(o)
-            nf += len(f)
-        print(f"BUILT {s.name} faces {nf}")
+            return o
+
+        own = s.meshes(s.name[4:] + "_")
+        for m, me in own:
+            show(me.name, m, me)
+        nc = 0
+        for build, look, M in s.copies:
+            key = "_".join([build.__name__, *(str(v) for v in look.values())])
+            if key not in LIBRARY:
+                K = Kit("PART_" + key)
+                build(K, **look)
+                LIBRARY[key] = K.meshes(key + "_")
+            for m, me in LIBRARY[key]:
+                show(f"{s.name[4:]}_{me.name}", m, me).matrix_local = Matrix(M.tolist())
+                nc += len(me.polygons)
+        nf = sum(len(me.polygons) for _, me in own)
+        print(f"BUILT {s.name} faces {nf}" + (f", {len(s.copies)} copies of parts with {nc}" if nc else ""))
         return root
