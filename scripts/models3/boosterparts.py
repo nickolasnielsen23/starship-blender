@@ -3,7 +3,7 @@
 Unless a docstring says otherwise a part's origin is on the hull's axis, x points outwards through the middle of
 the part and z up, so a part is placed with at = (0, 0, height) and x = the direction of its azimuth.
 Shapes are from photos of Booster 19 (March 2026), of sister hulls and of the first V3 grid fin (August 2025).
-What those do not show is said to be a guess at the part."""
+Later details are from ground-level photos of 2026. What none of these show is called a guess at the part."""
 
 import math
 
@@ -24,6 +24,8 @@ COL.update(
         "boChine": (0.56, 0.54, 0.505),  # dull, stained sheet of the chines
         "boFin": (0.085, 0.085, 0.09),  # bare, scorched steel of the grid fins
         "boFinEdge": (0.20, 0.195, 0.19),  # their worn upper edges
+        "boScorch": (0.565, 0.57, 0.575),  # stainless skin, darkened towards a fin's shaft
+        "boMat": (0.045, 0.05, 0.07),  # black mat on the lowest ring
         "boFoil": (0.66, 0.65, 0.62),  # crinkled foil and glass cloth on boots
         "boOrange": (0.72, 0.23, 0.08),  # orange cable jackets
     }
@@ -43,6 +45,8 @@ materials.SURF.update(
         ),
         "boFin": materials.surf(0.46, 1.2, (0.16, 0.15, 0.14), 0.10, metal=0.45, part=(0.10, 0.03)),
         "boFinEdge": materials.surf(0.40, 0.6, (0.14, 0.14, 0.14), 0.10, metal=0.7, part=(0.10, 0.0)),
+        "boScorch": materials.surf(0.42, 0.8, (0.06, 0.06, 0.06), 0.06, metal=1.0, part=(0.72, 0.0)),
+        "boMat": materials.surf(0.85, 0.6, (0.10, 0.10, 0.10), 0.05),
         "boFoil": materials.surf(0.36, 0.12, (0.16, 0.16, 0.16), 0.16, metal=0.6, part=(0.10, 0.03)),
         "boOrange": materials.surf(0.50, 1.0, (0.08, 0.08, 0.08), 0.08),
     }
@@ -591,34 +595,6 @@ def skirt_window(K):
         bead(K, a, c, X, 0.016, 0.006)
 
 
-@part
-def inlet_cover(K):
-    """Half-round black cover over the inlet of an outer engine, on a flanged plate: rolled sheet with bands and a
-    domed head."""
-    out = [(4.48 + 0.16 * math.cos(a), 0.28 * math.sin(a)) for a in np.linspace(-1.75, 1.75, 25)]
-    K.mat("engine")
-    v = []
-    rows = ((-0.01, 0.985), (0.0, 1.0), (0.455, 1.0), (0.485, 0.97), (0.508, 0.88), (0.52, 0.72))
-    for z, k in rows:
-        v += [(4.44 + (r - 4.44) * k, y * k, z) for r, y in out]
-    K.add(v, loops(len(rows), len(out)) + caps(len(rows), len(out)))
-    for z in (0.03, 0.235, 0.44):
-        K.prism([(4.483 + (r - 4.48) * 1.03, y * 1.02) for r, y in out], z - 0.014, z + 0.014)
-    bead(K, (4.639, 0, 0.05), (4.639, 0, 0.43), X, 0.016, 0.005)
-    for s in (-1, 1):
-        K.frame((0, 0, 0), s * 4.5)
-        K.mat("boBlack")
-        rbox(K, (R + 0.006, 0, 0.265), (0.024, 0.13, 0.5), 0.005)
-        rbox(K, (R + 0.02, -s * 0.035, 0.265), (0.03, 0.02, 0.48), 0.005)
-        K.mat("zinc")
-        heads(K, (R + 0.018, s * 0.02, 0.05), (R + 0.018, s * 0.02, 0.48), X, 7, 0.018)
-        K.frame()
-        for z in (0.03, 0.235, 0.44):
-            head(K, (4.603, s * 0.215, z), (0.62, s * 0.78, 0), 0.016)
-    K.mat("label")
-    plate(K, (4.6425, 0, 0.335), Y * 0.03, Z * 0.018, X, 0.003)
-
-
 # ---- chines: tall three-sided covers. z = 0 is the lower end of the piece
 
 ROOT, RIDGE, HALF = 4.46, 5.65, 0.5  # radius at the hull and at the ridge, half width at the hull
@@ -644,28 +620,31 @@ def root_angle(K, h):
 
 
 @part
-def chine_row(K, h=1.8773):
-    """One length of a chine: steel sheet with close cross ribs and riveted edges on both sides, the folded ridge,
-    and a strip of crinkled foil over the joint at its lower end."""
+def chine_row(K, h=1.83):
+    """One ring's length of a chine: sheet pressed to slats that end in small arrow-shaped folds, bolted edges on
+    both sides, the folded ridge, and a flat strip with two rows of screws over the joint at its lower end."""
     root_angle(K, h)
-    ribs = round(h / 0.146)
+    ribs = round(h / 0.13)
     for s in (-1, 1):
         at, n = chine_side(s)
         K.mat("boChine")
-        v = []  # slats that bulge a little between the ribs
-        for i in range(ribs):
-            for t, o in ((0.0, 0.0), (0.12, 0.005), (0.5, 0.008), (0.88, 0.005)):
+        v = []
+        for i in range(ribs):  # each slat stands off at its lower edge and dies away towards the next
+            for t, o in ((0.0, 0.0), (0.07, 0.016), (0.5, 0.010), (0.95, 0.001)):
                 z = h * (i + t) / ribs
-                v += [at(0, z), at(0.05, z), at(0.13, z, o), at(0.87, z, o), at(0.95, z), at(1, z)]
-        v += [at(u, h) for u in (0, 0.05, 0.13, 0.87, 0.95, 1)]
+                v += [at(0, z), at(0.06, z), at(0.14, z, o), at(0.88, z, o), at(0.95, z), at(1, z)]
+        v += [at(u, h) for u in (0, 0.06, 0.14, 0.88, 0.95, 1)]
         K.add(v, loops(4 * ribs + 1, 6, False))
         K.mat("steelD")
-        for i in range(1, ribs):
-            bead(K, at(0.075, h * i / ribs), at(0.925, h * i / ribs), n, 0.018, 0.009, 0.05)
+        for i in range(ribs):
+            z = h * (i + 0.45) / ribs
+            for a, b in ((0.075, 0.125), (0.935, 0.885)):
+                p = [at(b, z + 0.026, 0.004), at(a, z, 0.003), at(b, z - 0.026, 0.004)]
+                ridge(K, p, [n] * 3, 0.007, 0.004)
         K.mat("zinc")
         for u in (0.028, 0.972):
-            heads(K, at(u, 0), at(u, h), n, 2 * ribs, 0.014, False)
-        foil(K, lambda u, z, off, at=at: at(1.004 * u, z, off))
+            heads(K, at(u, 0), at(u, h), n, 2 * ribs, 0.016, False)
+        joint_strip(K, at, n)
     K.mat("boPipe")
     nose = [(RIDGE - 0.055, -0.034), (RIDGE - 0.004, -0.017), (RIDGE + 0.010, 0)]
     K.prism([*nose, *[(r, -y) for r, y in nose[-2::-1]]], 0, h)
@@ -680,9 +659,9 @@ def sheet(K, pts, n, t=0.010, back=0.03):
 
 @part
 def chine_foot(K):
-    """Lower end of a chine, 0.85 m high: ribbed sides, a slanting underside with welded stiffeners, and a bottom
-    plate from which bent steel tubes go to the ring pipes and taped orange cables loop to the boxes, all within
-    half a metre below."""
+    """Lower end of a chine, 0.85 m high: ribbed sides, a slanting brown underside with welded stiffeners, and a
+    bottom plate from which bent steel tubes go to the two thin ring pipes, 0.35 and 0.61 m below, and taped orange
+    cables loop back to the hull."""
     h, x1 = 0.85, 5.05  # height; radius where the slanting underside meets the bottom
     w = HALF * (RIDGE - x1) / (RIDGE - ROOT)
     tip = V(RIDGE, 0, h)
@@ -694,20 +673,20 @@ def chine_foot(K):
         root, up, toe = at(0, 0), at(0, h), toes[s > 0]
         K.mat("boChine")
         sheet(K, [root, toe, tip, up], n, 0.002)
-        K.mat("steelD")
-        for i in range(1, 6):
-            z = h * i / 6
-            bead(K, at(0.075, z, 0.002), at((u1 + (1 - u1) * z / h) * 0.93, z, 0.002), n, 0.018, 0.009, 0.05)
+        for i in range(6):
+            z0, z1 = h * i / 6.5 + 0.02, h * (i + 0.95) / 6.5 + 0.02
+            slat(K, at, z0, z1, *((u1 + (1 - u1) * z / h) * 0.96 - 0.03 for z in (z0, z1)))
         K.mat("zinc")
         c = (root + toe + tip + up) / 4
         for a, b, k in ((root, toe, 8), (toe, tip, 14), (up, root, 12)):
-            heads(K, a + (c - a) * 0.06 + n * 0.002, b + (c - b) * 0.06 + n * 0.002, n, k, 0.014)
+            heads(K, a + (c - a) * 0.06 + n * 0.002, b + (c - b) * 0.06 + n * 0.002, n, k, 0.016)
         K.mat("boPipe").beam(root, toe, 0.03, 0.03)
         K.beam(toe, tip, 0.024, 0.024)
     d = unit(V(h, 0, -(RIDGE - x1)))  # outward normal of the underside
+    K.mat("boSpot")
     sheet(K, [*toes, tip], d, 0.002)
     c = sum([*toes, tip]) / 3
-    K.mat("steelD")
+    K.mat("boBlack")
     ring = [c + (p - c) * k + d * 0.002 for p, k in ((toes[0], 0.7), (toes[1], 0.7), (tip, 0.62))]
     for a, b in zip(ring, ring[1:] + ring[:1]):
         bead(K, a, b, d, 0.022, 0.009)
@@ -716,22 +695,22 @@ def chine_foot(K):
     K.prism([(ROOT, -HALF), (x1, -w), (x1, w), (ROOT, HALF)], -0.012, 0.004)
     nut = [(0, 0.038), (0.020, 0.038), (0.022, 0.032), (0.045, 0.032)]
     for y in (-0.27, 0.27):
-        for k, z in ((0.0, 0.0), (0.10, -0.26)):
-            p = V(4.60 + k, y * (1 - k), 0)
-            q = y * (0.75 - 2 * k)
+        for k, z in ((0.0, -0.30), (0.10, -0.56)):
+            p, q = V(4.60 + k, y * (1 - k), 0), y * (0.80 - 2.2 * k)
             K.mat("boPipe")
-            bent(K, [p, p - Z * 0.11, V(R + 0.13, q, z + 0.09), V(R + 0.12, q, z + 0.02)], 0.026, 0.07, 12, 5)
+            bent(K, [p, p - Z * 0.10, V(R + 0.12, q, -0.20), V(R + 0.12, q, z)], 0.026, 0.07, 12, 5)
+            turn(K, [(-0.05, 0.026), (-0.05, 0.034), (0, 0.034), (0.015, 0.052)], (R + 0.12, q, z), -Z, 12)
             K.mat("zinc")
             turn(K, nut, p, -Z, 6)
-    for y, sag in ((0.10, -0.33), (-0.12, -0.40)):
+    for y, sag in ((0.10, -0.33), (-0.12, -0.42)):
         path = [
             V(4.80, y, 0.01),
             V(4.82, y, -0.12),
             V(4.80, y + 0.06, sag + 0.06),
-            V(R + 0.20, y + 0.16, sag),
+            V(R + 0.22, y + 0.16, sag),
         ]
         path += [
-            V(R + 0.13, y + 0.26, sag + 0.10),
+            V(R + 0.21, y + 0.26, sag + 0.10),
             V(R + 0.05, y + 0.30, -0.12),
             V(R + 0.03, y + 0.30, -0.04),
         ]
@@ -745,57 +724,57 @@ def chine_foot(K):
 
 
 @part
-def chine_head(K):
-    """Wedge-shaped upper end of a chine, 2.6 m high: ribbed sides with a small grille, and a sloped front with a dark
-    opening in a round-cornered frame."""
-    h = 2.6
-    foot, top = V(RIDGE, 0, 0), V(ROOT, 0, h)
+def chine_head(K, low=0.17):
+    """Upper end of a chine: a plain piece low high, then a wedge of 2.6 m with ribbed sides, a small grille in each,
+    and a bright bolted cap plate on its slope with a dark window in it."""
+    h = low + 2.6
+    foot, top = V(RIDGE, 0, low), V(ROOT, 0, h)
     root_angle(K, h)
+    ribs = round(h / 0.13)
     for s in (-1, 1):
         at, n = chine_side(s)
         K.mat("boChine")
-        sheet(K, [at(0, 0), foot, at(0, h)], n, 0.002)
-        K.mat("steelD")
-        for i in range(1, 15):
-            z = 0.146 * i
-            bead(K, at(0.075, z, 0.002), at((1 - z / h) * 0.95 - 0.02, z, 0.002), n, 0.018, 0.009, 0.05)
+        sheet(K, [at(0, 0), at(1, 0), foot, at(0, h)], n, 0.002)
+        for i in range(ribs - 1):
+            z0, z1 = h * i / ribs, h * (i + 0.95) / ribs
+            a, b = (min(1.0, (h - z) / 2.6) * 0.95 - 0.03 for z in (z0, z1))
+            if b > 0.18:
+                slat(K, at, z0, z1, a, b)
         K.mat("zinc")
-        heads(K, at(0.028, 0.05, 0.002), at(0.028, h - 0.15, 0.002), n, 32, 0.014)
-        heads(K, at(0.955, 0.03, 0.002), at(0.03, h - 0.10, 0.002), n, 30, 0.014)
-        K.mat("black").slab(
-            [at(0.25, 1.06, 0.013), at(0.53, 1.06, 0.013), at(0.53, 1.22, 0.013), at(0.25, 1.22, 0.013)],
-            0.012,
-        )
+        heads(K, at(0.028, 0.05, 0.002), at(0.028, h - 0.15, 0.002), n, 34, 0.016)
+        heads(K, at(0.955, low + 0.03, 0.002), at(0.03, h - 0.10, 0.002), n, 30, 0.016)
+        joint_strip(K, at, n)
+        K.mat("black")
+        box = ((0.20, 1.06), (0.48, 1.06), (0.48, 1.22), (0.20, 1.22))
+        K.add([at(u, low + z, 0.021) for u, z in box], [(0, 1, 2, 3)])
         K.mat("steel")
-        for z in (1.055, 1.14, 1.225):
-            K.beam(at(0.245, z, 0.014), at(0.535, z, 0.014), 0.014, 0.014)
-        for i in range(6):
-            K.beam(at(0.25 + 0.056 * i, 1.055, 0.014), at(0.25 + 0.056 * i, 1.225, 0.014), 0.014, 0.014)
-        foil(K, lambda u, z, off, at=at: at(1.004 * u, z, off))
+        for z in (1.055, 1.11, 1.17, 1.225):
+            K.beam(at(0.195, low + z, 0.024), at(0.485, low + z, 0.024), 0.012, 0.012)
+        for i in range(8):
+            u = 0.20 + 0.04 * i
+            K.beam(at(u, low + 1.055, 0.024), at(u, low + 1.225, 0.024), 0.012, 0.012)
     length = np.linalg.norm(top - foot)
     d = (top - foot) / length
     o = unit(np.cross(Y, d))
     o = o * (1 if o[0] > 0 else -1)
-    K.mat("boChine")
-    sheet(K, [foot, top + Y * HALF, top - Y * HALF], o, 0.006)
+    K.mat("boSheet")
+    sheet(K, [foot, top + Y * HALF, top - Y * HALF], o, 0.010)
 
-    def slope(u, y, off=0.006):
+    def slope(u, y, off=0.010):
         return foot + d * length * u + Y * y + o * off
 
     K.mat("zinc")
     for s in (-1, 1):
-        heads(K, slope(0.10, s * 0.022), slope(0.97, s * (HALF * 0.97 - 0.03)), o, 26, 0.014)
-    heads(K, slope(0.97, -HALF * 0.88), slope(0.97, HALF * 0.88), o, 10, 0.014)
+        heads(K, slope(0.10, s * 0.022), slope(0.97, s * (HALF * 0.97 - 0.03)), o, 26, 0.016)
+    heads(K, slope(0.97, -HALF * 0.88), slope(0.97, HALF * 0.88), o, 10, 0.016)
     a, b, w, q = 0.735, 0.925, 0.27, 0.05
     e = q / length
     out = [(a, -w + q), (a, w - q), (a + e, w), (b - e, w), (b, w - q), (b, -w + q), (b - e, -w), (a + e, -w)]
-    K.mat("black").add([slope(u, y, 0.008) for u, y in out], [tuple(range(8))])
-    K.mat("label")
+    K.mat("black").add([slope(u, y, 0.012) for u, y in out], [tuple(range(8))])
+    K.mat("boTint")
     for p, r in zip(out, out[1:] + out[:1]):
-        K.beam(slope(*p, 0.012), slope(*r, 0.012), 0.022, 0.018, up=o)
+        K.beam(slope(*p, 0.014), slope(*r, 0.014), 0.014, 0.012, up=o)
     K.mat("steelD")
-    for y in (-0.09, 0.09):
-        K.beam(slope(a + 0.01, y, 0.010), slope(b - 0.01, y, 0.010), 0.012, 0.010, up=o)
     rbox(K, slope(0.60, 0, 0.03), (0.06, 0.13, 0.05), 0.008)  # small bracket below it
     K.beam(slope(1, -HALF, 0.0), slope(1, HALF, 0.0), 0.05, 0.03, up=o)
 
@@ -1121,17 +1100,6 @@ def skirt_edge(K):
     K.mat("black").add([p + X * 0.001 for p in arch], [tuple(range(13))])
 
 
-def foil(K, at, n=26, half=0.042, seed=4):
-    """Strip of crinkled foil over a joint. at(u, z, off) = point along it (0..1), across it, above the sheet."""
-    rng = np.random.default_rng(seed)
-    v = []
-    for i in range(n + 1):
-        for z, o in ((-half, 0.006), (-half / 2, 0.013), (0.0, 0.010), (half / 2, 0.014), (half, 0.006)):
-            j = rng.uniform(-1, 1, 2)
-            v.append(at(i / n, z + 0.006 * j[0], o + 0.004 + 0.004 * j[1]))
-    K.mat("boFoil").add(v, loops(n + 1, 5, False))
-
-
 @part
 def riser(K):
     """One ring's length of the round pipe that runs up the hull from z = 0: pipe with weld collars, a half-round
@@ -1205,10 +1173,10 @@ def riser_foot(K):
 
 
 @part
-def qd_box(K):
+def qd_box(K, side=1):
     """The hull's half of the quick disconnect: a six-sided steel box whose flat face, 4.86 m from the hull's axis,
     holds one large coupling (its axis is the origin), two small ones below it and three latch pockets; a pipe leaves
-    the bottom to the right (+y). The box is from photos; what is inside the couplings is a guess."""
+    the bottom to the side given. The box is from photos; what is inside the couplings is a guess."""
     x0, x1 = R - 0.08, 4.86
     back = [(-0.20, 0.68), (0.20, 0.68), (0.60, -0.18), (0.38, -0.72), (-0.38, -0.72), (-0.60, -0.18)]
     front = [(-0.13, 0.52), (0.13, 0.52), (0.50, -0.14), (0.36, -0.46), (-0.36, -0.46), (-0.50, -0.14)]
@@ -1281,24 +1249,13 @@ def qd_box(K):
     K.mat("boFoil").add(v, loops(5, 16) + caps(5, 16))
     K.mat("boPipe")
     x, z = R + 0.12, -0.80
-    bent(
-        K,
-        [(x, 0.05, -0.64), (x, 0.05, z), on(5.5, R + 0.13, z), on(12, x, z), on(18, x, z)],
-        0.044,
-        0.10,
-        14,
-        5,
-    )
-    turn(
-        K,
-        [(-0.012, 0.044), (-0.012, 0.062), (0.012, 0.062), (0.012, 0.044)],
-        on(10, R + 0.125, z),
-        on(100, 1),
-        16,
-    )
+    path = [on(side * a, r, z) for a, r in ((5.5, R + 0.13), (10, x), (14, x), (14.2, R - 0.03))]
+    bent(K, [(x, side * 0.05, -0.64), (x, side * 0.05, z), *path], 0.044, 0.08, 14, 5)
+    joint = [(-0.012, 0.044), (-0.012, 0.062), (0.012, 0.062), (0.012, 0.044)]
+    turn(K, joint, on(side * 9, R + 0.124, z), on(side * 99, 1), 16)
     K.mat("steelD")
-    for a in (7.5, 15.0):
-        K.frame((0, 0, 0), a)
+    for a in (7.0, 12.0):
+        K.frame((0, 0, 0), side * a)
         rbox(K, (R + 0.05, 0, z), (0.11, 0.03, 0.05), 0.004)
         turn(K, [(-0.02, 0.045), (-0.02, 0.053), (0.02, 0.053), (0.02, 0.045)], (R + 0.125, 0, z), Y, 16)
         K.frame()
@@ -1316,9 +1273,94 @@ def slots(K, r, n, half, wide, off=0.0105):
 
 @part
 def toothed_port(K, hole=0.29):
-    """Large round port behind a closed steel cover: bolted ring, two rows of slot welds and, round them, a doubler
-    plate with a toothed edge that is welded along every tooth."""
-    n = 72
+    """Large round port behind a closed dark cover: two rows of bolts, two rows of slot welds and, round them, a
+    doubler plate with a toothed edge that is welded along every tooth."""
+    toothed(K, hole * 1.02, hole * 2.12, 36, [(hole * 1.42, 16, 0.04), (hole * 1.78, 22, 0.035)])
+    K.mat("boTint")
+    collar = [(-0.02, 1.22), (0.022, 1.22), (0.026, 1.20), (0.026, 0.98), (0.018, 0.97)]
+    turn(K, [(x, hole * k) for x, k in collar], X * R, X, 44)
+    K.mat("dark")
+    turn(K, [(0.019, hole * 0.97), (0.030, hole * 0.6), (0.034, 0.001)], X * R, X, 44)
+    K.mat("zinc")
+    for k in (1.05, 1.15):
+        for i in range(40):
+            t = math.pi * (i + 5 * (k > 1.1)) / 20
+            head(K, (R + 0.026, hole * k * math.cos(t), hole * k * math.sin(t)), X, 0.017)
+
+
+@part
+def exhaust_stub(K, side=1):
+    """Short flaring pipe that leaves the hull below the stringers through a slotted plate and points down and to the
+    side given: crumpled foil round its bend, two seams, open dark end."""
+    vent_port.draw(K, 0.14, 1)
+    b, c = V(R + 0.17, 0, -0.03), V(R + 0.30, side * 0.16, -0.80)
+    d = unit(c - b)
+    e = b + (c - b) * 0.12
+    end = np.linalg.norm(c - e)
+    K.mat("boPipe")
+    bent(K, [V(R, 0, 0), b, b + (c - b) * 0.3], 0.115, 0.13, 20, 6)
+    prof = [(0.12, 0.120), (end * 0.45, 0.145), (end * 0.46, 0.151), (end * 0.48, 0.151), (end * 0.49, 0.147)]
+    turn(K, [*prof, (end * 0.93, 0.168), (end * 0.94, 0.176), (end, 0.178), (end, 0.168)], e, d, 26)
+    K.mat("black")
+    turn(K, [(end + 0.001, 0.169), (end + 0.0015, 0.001)], e, d, 26)
+    rng = np.random.default_rng(6)
+    _, p, q = K._fr(e, e + d)
+    v = []
+    for u, r in ((-0.10, 0.125), (-0.05, 0.142), (0.0, 0.132), (0.05, 0.142), (0.10, 0.130), (0.14, 0.127)):
+        for i in range(18):
+            t = math.pi * i / 9
+            w = r * (1 + 0.05 * rng.uniform(-1, 1))
+            v.append(e + d * u + (p * math.cos(t) + q * math.sin(t)) * w)
+    K.mat("boFoil").add(v, loops(6, 18))
+    K.mat("steelD").beam((R, 0, -0.32), b + (c - b) * 0.5 - X * 0.10, 0.03, 0.05)
+
+
+def joint_strip(K, at, n):
+    """Flat strip with two rows of screws over the joint at z = 0 of a chine's side."""
+    K.mat("boSheet")
+    ends = ((0, -0.05), (1, -0.05), (1, 0.05), (0, 0.05))
+    K.hexa([at(u, z, o) for o in (-0.004, 0.012) for u, z in ends])
+    K.mat("zinc")
+    for z in (-0.03, 0.03):
+        heads(K, at(0.04, z, 0.012), at(0.96, z, 0.012), n, 17, 0.013)
+
+
+def slat(K, at, z0, z1, a, b):
+    """One slat of a chine's end pieces, from u = 0.1 to a at its lower and b at its upper edge."""
+    v = [at(0.10, z0 + 0.01, 0.018), at(a, z0 + 0.01, 0.018), at(b, z1, 0.004), at(0.10, z1, 0.004)]
+    K.add([*v, at(0.09, z0), at(a + 0.01, z0)], [(0, 1, 2, 3), (4, 5, 1, 0)])
+
+
+@part
+def riser_head(K):
+    """Upper end of a riser at z = 0: two more metres of pipe, a flanged joint, then an elbow into the hull through a
+    plate."""
+    r, x = 0.085, R + 0.125
+    K.mat("boPipe")
+    bent(K, [(x, 0, 0), (x, 0, 1.9), (R - 0.05, 0, 1.9)], r, 0.12, 20, 7)
+    turn(K, [(-0.03, r), (-0.03, r + 0.022), (0.03, r + 0.022), (0.03, r)], (x, 0, 0.72), Z, 24)
+    K.mat("zinc")
+    for i in range(8):
+        t = math.pi * i / 4
+        head(K, (x + 0.096 * math.cos(t), 0.096 * math.sin(t), 0.75), Z, 0.014)
+    K.mat("steelD")
+    turn(
+        K, [(-0.04, r + 0.001), (-0.04, r + 0.009), (0.04, r + 0.009), (0.04, r + 0.001)], (x, 0, 1.3), Z, 20
+    )
+    rbox(K, (R + 0.02, 0, 1.3), (0.06, 0.12, 0.08), 0.004)
+    K.mat("boSheet")
+    rbox(K, (R + 0.002, 0, 1.9), (0.02, 0.36, 0.32), 0.004)
+    turn(K, [(0.01, 0.115), (0.03, 0.11), (0.03, 0.088)], X * R + Z * 1.9, X, 24)
+    K.mat("rubber")
+    for y, w in ((r + 0.105, 0.013), (r + 0.135, 0.010)):
+        K.tube((R + 0.020, y, 0), (R + 0.020, y, 1.45), w, 8)
+        turn(K, [(0, w + 0.012), (0.03, w + 0.012), (0.04, w)], (R + 0.020, y, 1.45), Z, 8)
+
+
+def toothed(K, r0, r1, teeth, rows):
+    """Doubler plate on the hull round a hole of radius r0: its edge, about r1 from the middle, is cut to teeth and
+    welded along every tooth. rows = (radius, how many, half length) of rings of slot welds."""
+    n = 2 * teeth
 
     def ring(radius, off):
         out = []
@@ -1328,50 +1370,11 @@ def toothed_port(K, hole=0.29):
             out.append(V(math.sqrt(R * R - y * y) + off, y, z))
         return out
 
-    edge = ring(lambda i: hole * (2.0 if i % 2 else 2.24), 0.008)
-    rows = [ring(lambda _i, k=k: hole * k, 0.008) for k in (1.02, 1.5, 1.95)]
-    K.mat("boSheet").add([p for q in (*rows, edge, [p - X * 0.012 for p in edge]) for p in q], loops(5, n))
-    K.mat("steelD")
-    ridge(K, [p - X * 0.003 for p in [*edge, *edge[:2]]], [X] * (n + 2), 0.016, 0.009)
-    slots(K, hole * 1.42, 16, 0.04, 0.010)
-    slots(K, hole * 1.78, 22, 0.035, 0.010)
-    K.mat("boTint")
-    collar = [(-0.02, 1.16), (0.022, 1.16), (0.026, 1.14), (0.026, 0.98), (0.018, 0.97)]
-    turn(K, [(x, hole * k) for x, k in collar], X * R, X, 44)
-    K.mat("boSheet")
-    turn(K, [(0.019, hole * 0.97), (0.030, hole * 0.6), (0.034, 0.001)], X * R, X, 44)
-    K.mat("zinc")
-    for i in range(32):
-        t = math.pi * i / 16
-        head(K, (R + 0.026, hole * 1.07 * math.cos(t), hole * 1.07 * math.sin(t)), X, 0.018)
-    turn(K, [(0.032, 0.026), (0.046, 0.026), (0.050, 0.018), (0.062, 0.018)], X * R, X, 6)
-
-
-@part
-def exhaust_stub(K):
-    """Short pipe that leaves the hull through a slotted plate and points down and to the side: elbow, seams, open
-    dark end."""
-    vent_port.draw(K, 0.14, 1)
-    b, c = V(R + 0.17, 0, -0.03), V(R + 0.30, 0.10, -0.66)
-    d = unit(c - b)
-    e = b + (c - b) * 0.28
-    end = np.linalg.norm(c - e)
-    K.mat("boPipe")
-    bent(K, [V(R, 0, 0), b, b + (c - b) * 0.3], 0.115, 0.13, 20, 6)
-    prof = [(0, 0.115), (0.02, 0.122), (0.04, 0.118), (end * 0.5, 0.135), (end * 0.52, 0.141)]
-    turn(K, [*prof, (end * 0.54, 0.137), (end, 0.155), (end, 0.146)], e, d, 24)
-    K.mat("black")
-    turn(K, [(end + 0.001, 0.147), (end + 0.0015, 0.001)], e, d, 24)
-    K.mat("steelD").beam((R, 0, -0.30), b + (c - b) * 0.5 - X * 0.10, 0.03, 0.05)
-
-
-@part
-def cable_box(K):
-    """Small oblong box on the hull with screws: an antenna or a sensor."""
-    K.mat("boBlack")
-    rbox(K, (R + 0.018, 0, 0), (0.05, 0.12, 0.20), 0.008)
-    K.mat("zinc")
-    for s in (-1, 1):
-        heads(K, (R + 0.043, s * 0.045, -0.08), (R + 0.043, s * 0.045, 0.08), X, 3, 0.012)
-    K.mat("steelD")
-    rbox(K, (R + 0.004, 0, 0), (0.014, 0.16, 0.24), 0.003)
+    edge = ring(lambda i: r1 - 0.035 if i % 2 else r1 + 0.035, 0.008)
+    inner = [ring(lambda _i, q=q: r0 + (r1 - 0.05 - r0) * q, 0.008) for q in (0, 0.5, 1)]
+    skirt = [p - X * 0.012 for p in edge]
+    K.mat("boSheet").add([p for q in (*inner, edge, skirt) for p in q], loops(5, n))
+    K.mat("boSpot")
+    ridge(K, [p - X * 0.003 for p in [*edge, *edge[:2]]], [X] * (n + 2), 0.018, 0.009)
+    for r, k, half in rows:
+        slots(K, r, k, half, 0.010)
