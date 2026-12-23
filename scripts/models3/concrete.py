@@ -124,6 +124,9 @@ class Nodes(Ops):
     def close(s, limit, formula):
         return formula()
 
+    def where(s, value, least, formula):
+        return formula()
+
     def noise(s, p, size):
         return NodeNoise(s, s.node("CombineXYZ", *(s.raw(a / k) for a, k in zip(p, size))))
 
@@ -190,11 +193,19 @@ class Glsl(Ops):
 
     def close(s, limit, formula):
         """Values that are only needed, and only worked out, where a pixel is smaller than `limit` metres"""
+        return s.when(f"px < {limit}", formula)
+
+    def where(s, value, least, formula):
+        """The same where `value` is above `least`. The formula itself must give 0 everywhere else, because
+        Blender works it out in full; and it must not call width(), which needs the neighbouring pixels."""
+        return s.when(f"{s.raw(value)} > {least}", formula)
+
+    def when(s, test, formula):
         at = len(s.lines)
         inside = [s.raw(v) for v in formula()]
         body, s.lines = s.lines[at:], s.lines[:at]
         out = [s.let("0.0") for _ in inside]
-        s.lines += [f"if (px < {limit}) {{", *body, *(f"{o.ref} = {v};" for o, v in zip(out, inside)), "}"]
+        s.lines += [f"if ({test}) {{", *body, *(f"{o.ref} = {v};" for o, v in zip(out, inside)), "}"]
         return out
 
     def noise(s, p, size):
@@ -253,30 +264,41 @@ def slab(o, P, N, px, c):
 
     # one slab in seven has a piece cut out and cast again
     cut = o.hash(i + 13.0, j + 3.0)
-    a, b = 0.5 + 1.1 * o.fract(cut * 71.0), 0.4 + 1.4 * o.fract(cut * 113.0)
-    p = o.abs((o.fract(u / pu) - 0.3 - 0.4 * o.fract(cut * 31.0)) * pu) - a
-    q = o.abs((o.fract(v / pv) - 0.3 - 0.4 * o.fract(cut * 47.0)) * pv) - b
-    edge, again = o.max(p, q), o.smooth(0.855, 0.86, cut) * up
-    seam = o.line(o.abs(edge), 0.005, px) * again
-    again = again * (1.0 - o.smooth(-0.01, 0.01, edge))
+
+    def repair():
+        a, b = 0.5 + 1.1 * o.fract(cut * 71.0), 0.4 + 1.4 * o.fract(cut * 113.0)
+        p = o.abs((o.fract(u / pu) - 0.3 - 0.4 * o.fract(cut * 31.0)) * pu) - a
+        q = o.abs((o.fract(v / pv) - 0.3 - 0.4 * o.fract(cut * 47.0)) * pv) - b
+        edge, new = o.max(p, q), o.smooth(0.855, 0.86, cut) * up
+        return new * (1.0 - o.smooth(-0.01, 0.01, edge)), o.line(o.abs(edge), 0.005, px) * new
+
+    again, seam = o.where(cut, 0.855, repair)
     gain = gain * (1.0 + again * (0.26 * o.fract(cut * 211.0) - 0.17)) * (1.0 - 0.45 * seam)
 
     # one slab in four has a crack from side to side
-    off = (o.fract(u / pu) - 0.5) * pu + (o.fract(one * 57.0) - 0.5) * 3.0 + 0.16 * mid.b + 0.5 * big.c
-    crack = o.line(o.abs(off), 0.0012, px) * o.smooth(0.74, 0.75, one) * up
+
+    def split():
+        off = (o.fract(u / pu) - 0.5) * pu + (o.fract(one * 57.0) - 0.5) * 3.0 + 0.16 * mid.b + 0.5 * big.c
+        return [o.line(o.abs(off), 0.0012, px) * o.smooth(0.74, 0.75, one) * up]
+
+    crack = o.where(one, 0.74, split)[0]
     gain = gain * (1.0 - 0.55 * crack)
 
     # two layers of turning circles, each a pair of tracks that comes and goes
-    size, tyre = 25.0, 0.0
-    for k, shift in enumerate((0.0, 11.0)):
+    def turns(k, shift, there, size=25.0):
         a, b = (u + shift) / size, (v - shift) / size
         m, n = o.floor(a), o.floor(b)
         r = 4.0 + 6.5 * o.hash(m + 3.0 + 40.0 * k, n + 11.0)
         far = o.length((o.fract(a) - 0.5) * size, (o.fract(b) - 0.5) * size)
         pair = o.abs(o.abs(far - r + 0.25 * big.b) - 0.86)
         again = o.abs(o.abs(far - r * 0.8 + 0.5 * big.a) - 0.86)  # a second, fainter round
-        track = o.max(1.0 - o.smooth(0.06, 0.17, pair), 0.6 - 0.6 * o.smooth(0.04, 0.2, again))
-        tyre = o.max(track * o.smooth(0.0, 0.7, (wide.c, wide.a)[k] + 0.45 * (big.c, big.b)[k]), tyre)
+        return [o.max(1.0 - o.smooth(0.06, 0.17, pair), 0.6 - 0.6 * o.smooth(0.04, 0.2, again)) * there]
+
+    tyre = 0.0
+    for k, shift in enumerate((0.0, 11.0)):
+        there = o.smooth(0.0, 0.7, (wide.c, wide.a)[k] + 0.45 * (big.c, big.b)[k])
+        track = o.where(there, 0.0, lambda k=k, shift=shift, there=there: turns(k, shift, there))[0]
+        tyre = o.max(track, tyre)
     gain = gain * (1.0 - 0.17 * tyre * (0.7 + 0.4 * mid.a))
 
     drop = mid.dots + 0.12 * mid.c + 0.10 * clots[1] + 0.05 * clots[2]
@@ -285,15 +307,22 @@ def slab(o, P, N, px, c):
     gain = gain * (1.0 - 0.30 * oil)
     rough = -0.22 * oil - 0.05 * tyre
 
-    burnt = 0.0
-    for fx, fy, reach in FLAME:
-        far = o.length(x - fx, y - fy) + 3.0 * big.a + 1.0 * mid.b
-        burnt = o.max(1.0 - o.smooth(0.35 * reach, reach, far), burnt)
-    fx, fy, a, b, yaw = FROTH
-    ca, sa = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
-    p, q = x - fx, y - fy
-    froth = o.length((p * ca + q * sa) / a, (q * ca - p * sa) / b) + 0.35 * big.a + 0.12 * mid.a
-    froth = (1.0 - o.smooth(0.55, 1.0, froth)) * (0.65 + 0.35 * mid.b)
+    def scorch():
+        burnt = 0.0
+        for fx, fy, reach in FLAME:
+            far = o.length(x - fx, y - fy) + 3.0 * big.a + 1.0 * mid.b
+            burnt = o.max(1.0 - o.smooth(0.35 * reach, reach, far), burnt)
+        return [burnt]
+
+    def foam():
+        a, b, yaw = FROTH[2:]
+        ca, sa = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        ring = o.length((p * ca + q * sa) / a, (q * ca - p * sa) / b) + 0.35 * big.a + 0.12 * mid.a
+        return [(1.0 - o.smooth(0.55, 1.0, ring)) * (0.65 + 0.35 * mid.b)]
+
+    burnt = o.where(o.min(o.abs(x) - 29.0, 25.0 - o.abs(y)), 0.0, scorch)[0]  # both mouths at once
+    p, q = x - FROTH[0], y - FROTH[1]
+    froth = o.where(22.0 - o.max(o.abs(p), o.abs(q)), 0.0, foam)[0]
 
     def fine():
         """Broom strokes, sand grain, pores; stones where the flame took the skin off"""
@@ -356,10 +385,13 @@ def wall(o, P, N, px, c):
 
     # here and there a form was rubbed over with fresh mortar, up to about the height of a man
     mend = o.hash(k + 61.0, 23.0)
-    reach = foot + 1.3 + 2.2 * o.fract(mend * 83.0) + 0.05 * mid.a
-    mend = o.smooth(0.90, 0.905, mend) * (1.0 - o.smooth(-0.03, 0.03, z - reach)) * side
-    mend = mend * (1.0 - o.smooth(0.42, 0.45, o.abs(o.fract(u / pu) - 0.5) + 0.02 * thin[0]))
-    gain = gain * (1.0 - 0.13 * mend)
+
+    def mended():
+        reach = foot + 1.3 + 2.2 * o.fract(mend * 83.0) + 0.05 * mid.a
+        new = o.smooth(0.90, 0.905, mend) * (1.0 - o.smooth(-0.03, 0.03, z - reach)) * side
+        return [new * (1.0 - o.smooth(0.42, 0.45, o.abs(o.fract(u / pu) - 0.5) + 0.02 * thin[0]))]
+
+    gain = gain * (1.0 - 0.13 * o.where(mend, 0.9, mended)[0])
 
     # joints between the forms: a dark line with a pale lip
     wu, wv = o.width(u), o.width(v)
@@ -374,30 +406,36 @@ def wall(o, P, N, px, c):
     which = o.floor(2.0 * u / pu + 0.5) + 2.0 * o.floor(u / pu + 0.5)
     kind = o.hash(which + 21.0, o.floor(v / tie) + 13.0)
     du, dv = eu - 0.075, (o.fract(v / tie) - 0.5) * tie
-    r = o.length(du, dv)
-    plug = o.smooth(0.52, 0.53, kind)
-    seen = (1.0 - o.smooth(0.88, 0.89, kind)) * side * holes
-    hole = o.line(r, 0.017, px) * seen
-    ring = o.line(r, 0.034, px) * seen
-    tail = o.line(o.abs(du + 0.02 * mid.a), 0.013, wu) * o.smooth(0.0, 0.03, 0.0 - dv)
-    tail = tail * (1.0 - o.smooth(0.05, 0.55, 0.0 - dv)) * seen
-    smear = (
-        (1.0 - o.smooth(0.05, 0.17, r + 0.05 * mid.b + 0.04 * thin[0])) * o.smooth(0.66, 0.67, kind) * seen
-    )
-    gain = (
-        gain * (1.0 - hole * (0.72 - 0.60 * plug)) * (1.0 + ring * (0.16 * plug - 0.12)) * (1.0 - 0.15 * tail)
-    )
-    soaked = 1.0 - o.smooth(0.05, 0.19, o.length(du, 0.6 * dv + 0.03) + 0.05 * mid.b + 0.03 * thin[0])
-    soaked = soaked * (1.0 - plug) * holes * side
-    gain = gain * (1.0 + 0.16 * smear) * (1.0 - 0.20 * soaked)
+
+    def ties():
+        r = o.length(du, dv)
+        plug = o.smooth(0.52, 0.53, kind)
+        seen = (1.0 - o.smooth(0.88, 0.89, kind)) * side * holes
+        hole, ring = o.line(r, 0.017, px) * seen, o.line(r, 0.034, px) * seen
+        tail = o.line(o.abs(du + 0.02 * mid.a), 0.013, wu) * o.smooth(0.0, 0.03, 0.0 - dv)
+        tail = tail * (1.0 - o.smooth(0.05, 0.55, 0.0 - dv)) * seen
+        smear = 1.0 - o.smooth(0.05, 0.17, r + 0.05 * mid.b + 0.04 * thin[0])
+        smear = smear * o.smooth(0.66, 0.67, kind) * seen
+        soaked = 1.0 - o.smooth(0.05, 0.19, o.length(du, 0.6 * dv + 0.03) + 0.05 * mid.b + 0.03 * thin[0])
+        soaked = soaked * (1.0 - plug) * holes * side
+        shade = (
+            (1.0 - hole * (0.72 - 0.60 * plug)) * (1.0 + ring * (0.16 * plug - 0.12)) * (1.0 - 0.15 * tail)
+        )
+        shade = shade * (1.0 + 0.16 * smear) * (1.0 - 0.20 * soaked)
+        return shade - 1.0, hole * (0.012 - 0.011 * plug), tail * plug
+
+    shade, hole, rusty = o.where(0.3 - o.abs(du), 0.0, ties)
+    gain = gain * (1.0 + shade)
 
     # thin white lime runs that start at the top
-    lane = o.floor(u / 0.55)
-    chance = o.hash(lane + 2.0, 77.0)
-    at = (o.fract(u / 0.55) - 0.2 - 0.6 * o.fract(chance * 91.0)) * 0.55 + 0.012 * mid.b
-    lime = o.line(o.abs(at), 0.006, wu) * (1.0 - o.smooth(0.62, 0.63, chance)) * side
-    lime = lime * (1.0 - o.smooth(0.4, 1.0, below / (0.25 + 1.1 * o.fract(chance * 37.0))))
-    lime = lime * o.smooth(-0.6, 0.2, run.b + 0.5)
+    def drips():
+        chance = o.hash(o.floor(u / 0.55) + 2.0, 77.0)
+        at = (o.fract(u / 0.55) - 0.2 - 0.6 * o.fract(chance * 91.0)) * 0.55 + 0.012 * mid.b
+        lime = o.line(o.abs(at), 0.006, wu) * (1.0 - o.smooth(0.62, 0.63, chance)) * side
+        lime = lime * (1.0 - o.smooth(0.4, 1.0, below / (0.25 + 1.1 * o.fract(chance * 37.0))))
+        return [lime * o.smooth(-0.6, 0.2, run.b + 0.5)]
+
+    lime = o.where(1.35 - below, 0.0, drips)[0]
 
     # foot: a damp band with a wavy edge, and nests of stones without mortar between them
     rise = z - foot + 0.22 * big.b + 0.12 * mid.a
@@ -424,10 +462,8 @@ def wall(o, P, N, px, c):
     out = tint(out, pour * 0.7, (1.0, 0.97, 0.90))
     out = tint(out, low * 0.5, (1.0, 0.96, 0.90))
     out = tint(out, lime, (1.5, 1.52, 1.55))
-    out = tint(out, tail * plug, (1.0, 0.92, 0.82))
-    groove = 0.0013 * joint * o.deep(0.0045, o.max(wu, wv)) + hole * (0.012 - 0.011 * plug) * o.deep(
-        0.017, px
-    )
+    out = tint(out, rusty, (1.0, 0.92, 0.82))
+    groove = 0.0013 * joint * o.deep(0.0045, o.max(wu, wv)) + hole * o.deep(0.017, px)
     return *out, 0.0 - 0.06 * lime, height - groove
 
 
