@@ -43,7 +43,8 @@ const STOOP = 6;             // m/s: under a low pipe, where you duck by yoursel
 const SLIM = 0.15, SQUEEZE = 3;   // metres, m/s: turned sideways, to get through a gap or between the rails of a ladder
 const CLIMB = 5, DROP = 9, KICK = 5;   // m/s: up and down a ladder, sliding down it with the duck key, and jumping off
 const TRAPPED = 3, WALLS = 4;   // seconds of trying to leave a hole with no way out, or this many of 8 directions tried twice as long, before you are put back
-
+const ROOM = 14, TRIES = 3;   // metres: a closed place smaller than this lets you look around, and puts you back once you ran into its walls in 3 directions
+const CELL = 0.15;           // metres between the places looked at for a way out
 const LOST = 0.8;            // seconds of falling with nothing below, before you are put back
 const WIDER = CALM ? 0 : 10, LEAN = CALM ? 0 : 0.02, SLIDE_LEAN = CALM ? 0 : 0.05;   // degrees of lens at full speed; radians of roll
 
@@ -57,12 +58,15 @@ export function makeRunner({ feet, solid }) {
   const { ground, blocked, contact } = solid;
   const v = new THREE.Vector3(), safe = new THREE.Vector3();   // safe: the last good place to stand
   const anchor = new THREE.Vector3(), walls = new Set();   // where you have been for a while, and the directions you could not go from there
+  let hole = null;   // the search for a way out of a hole you seem to be in
+  let room = null;   // a wider look for a way out, a little in each tick: { from, search, cells, walls, closed, again: the tick for the next one }
   let grounded = true, low = false, slim = false, sliding = false;
   let vault = null, ladder = null;   // what you are getting over: { top, x, z: your speed, soft: the camera only follows }. The ladder you are on, from solid.js
   let duckHeld = false, jumpHeld = false, ticks = 0;
   // Seconds left:
   let wanted = 0, coyote = 0, rest = 0, fresh = 0, bent = 0, thin = 0, apart = 0, tired = 0;   // bent, thin: stay low or slim; apart: leave the ladder alone; tired: no hop from what you vault over
   let lost = 0, firm = 0, stopped = 0, trapped = 0;   // seconds so far
+  let climbed = 0, sunk = 0;   // metres stepped up and down just now
   let left = 0, lastYaw = null;   // left: time not yet simulated
   // The camera: eye height, how far it trails behind a step up or down, the knees giving way on landing, roll, wider lens
   let eyes = EYES, roll = 0, wider = 0;
@@ -132,7 +136,21 @@ export function makeRunner({ feet, solid }) {
       if (into < 0) { v.x -= into * nx; v.z -= into * nz; }
       met = Math.max(met, nx || nz ? -(x * nx + z * nz) : 1);
     };
-    const go = (gx, gz) => solid.stride(feet, gx, gz, height(), radius(), clip);
+    const go = (gx, gz) => {
+      const [fx, fy, fz] = feet, most = Math.hypot(gx, gz) + 0.02;
+      if (!solid.stride(feet, gx, gz, height(), radius(), clip)) return false;
+      const far = Math.hypot(feet.x - fx, feet.z - fz);
+      if (far > most) {   // you were inside something: out of it a bit at a time, not at once
+        feet.x = fx + (feet.x - fx) * most / far;
+        feet.z = fz + (feet.z - fz) * most / far;
+      }
+      if (climbed + feet.y - fy < STEP + 0.01 && (far <= most || fits(feet.x, feet.y, feet.z) || !fits(fx, fy, fz))) {
+        climbed += feet.y - fy;
+        return true;
+      }
+      feet.set(fx, fy, fz);   // bars above each other are a wall, not stairs
+      return false;
+    };
     if (!go(dx, dz)) {   // a corner or a low beam: try along it
       met = 1;
       if (go(dx, 0)) v.z = 0;
@@ -153,19 +171,30 @@ export function makeRunner({ feet, solid }) {
       const least = Math.max(DRIFT / (Math.hypot(was.x, was.z) || 1), 1), onward = was.x * x + was.z * z > 0;
       vault = onward ? { top, x: was.x * least, z: was.z * least } : { top, x: x * DRIFT, z: z * DRIFT };
       vault.soft = grounded;
+      if (!grounded && v.y < 0) lag[1] += v.y - HAUL;   // the camera turns from falling to rising more slowly than the body
       grounded = sliding = false;
     } else if (apart <= 0 && ticks % 6 === 0) grab(x, z);
+  }
+
+  // The feet go to the floor: down at once, up as far as steps may carry you now
+  function rise(floor) {
+    const up = Math.min(floor - feet.y, Math.max(STEP - climbed, 0));
+    feet.y += up;
+    climbed += Math.max(up, 0);
   }
 
   function moveUpright(dt) {
     if (grounded) {
       const floor = ground(feet.x, feet.z, feet.y + STEP, 2 * STEP);
-      if (floor > -Infinity) {   // a step down, not a fall
-        lag[0] += feet.y - floor;
-        feet.y = floor;
+      sunk += Math.max(feet.y - floor, 0);
+      if (floor > -Infinity && sunk < STEP + 0.01) {   // a step down, not a fall
+        const y = feet.y;
+        rise(floor);
+        lag[0] += y - feet.y;
         return;
       }
-      if (nothing()) return;
+      sunk = 0;
+      if (floor === -Infinity && nothing()) return;
       grounded = false;
       coyote = COYOTE;
     }
@@ -181,11 +210,15 @@ export function makeRunner({ feet, solid }) {
         vault = null;
       }
     } else if (up < 0) {
-      const floor = ground(feet.x, feet.z, feet.y + STEP, STEP - up);
+      const floor = ground(feet.x, feet.z, feet.y + STEP, STEP - up), y = feet.y;
       feet.y += up;
       if (feet.y <= floor) {
         if (!CALM) dip[1] += Math.max(0.24 * v.y, -7);
-        feet.y = floor;
+        if (floor > y) {   // landed on something above your feet
+          feet.y = y;
+          rise(floor);
+          lag[0] += y - feet.y;
+        } else feet.y = floor;
         v.y = 0;
         grounded = true;
       }
@@ -269,40 +302,101 @@ export function makeRunner({ feet, solid }) {
     }
   }
 
-  // Can you get FAR away from a spot, by stepping, ducking, squeezing, vaulting or climbing a ladder?
-  function canLeave(spot) {
-    const CELL = 0.15, FAR = 2.5, seen = new Set(["0,0"]), open = [[0, 0, spot.y]];
-    while (open.length) {
-      const [i, k, y] = open.pop();   // the farthest one yet, so in the open this ends at once
+  // Is there a way to get this far from a spot, by stepping, ducking, squeezing, vaulting, dropping or climbing a ladder?
+  // It looks at one place at a time, the farthest one yet, so in the open it ends soon. cells: every place it got to.
+  // wait: rather yield true until the models there are read than make this frame late.
+  function* wayOut(spot, far, wait = true, cells = new Set()) {
+    const DEEP = 6;
+    const seen = new Set(), asked = new Set(), rings = [];
+    const add = (i, k, y) => {
+      cells.add(`${i},${k}`);
+      (rings[Math.floor(Math.hypot(i, k))] ??= []).push([i, k, y]);
+    };
+    add(0, 0, spot.y);
+    while (rings.length) {
+      const place = rings.at(-1)?.pop();
+      if (!place) {
+        rings.pop();
+        continue;
+      }
+      const [i, k, y] = place;
+      while (wait && !solid.ready(spot.x + i * CELL, spot.z + k * CELL, y - DEEP, y + REACH + 1.1 + LOW, 1)) yield true;
       for (const [di, dk] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const key = `${i + di},${k + dk}`, x = spot.x + (i + di) * CELL, z = spot.z + (k + dk) * CELL;
+        const key = `${i + di},${k + dk},${Math.round(2 * y)}`, x = spot.x + (i + di) * CELL, z = spot.z + (k + dk) * CELL;
         if (seen.has(key)) continue;
+        seen.add(key);
         const fromX = x - di * CELL, fromZ = z - dk * CELL;   // you rise here, and then go there
-        const to = [STEP, REACH, REACH + 1.1].map(reach => ground(x, z, y + reach))
+        const to = [STEP, REACH, REACH + 1.1].map(reach => ground(x, z, y + reach, reach + DEEP))
           .find(h => h > -Infinity && fits(x, Math.max(h, y), z, LOW, SLIM) && (h < y + STEP || fits(fromX, h, fromZ, LOW, SLIM)));
         if (to === undefined) {
-          if (solid.ladder(fromX, y, fromZ, di, dk)) return true;
+          const side = `${Math.round(2 * fromX)},${Math.round(2 * fromZ)},${Math.round(y)},${di},${dk}`;   // asked once per half metre: it takes long
+          if (!asked.has(side)) {
+            asked.add(side);
+            if (solid.ladder(fromX, y, fromZ, di, dk)) return true;
+            if (wait) yield true;
+          }
+          if (fits(x, y, z, LOW, SLIM) && ground(x, z, y) > -Infinity) return true;   // a long way down
           continue;
         }
-        if (Math.hypot(i + di, k + dk) * CELL > FAR) return true;
-        seen.add(key);
-        open.push([i + di, k + dk, Math.max(to, y - 1)]);
+        if (Math.hypot(i + di, k + dk) * CELL > far) return true;
+        add(i + di, k + dk, Math.max(to, y - 0.3));   // falling, you still get ahead
       }
-      open.sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1]));
+      yield false;
     }
     return false;
   }
 
+  // A little more of a search. undefined: not done yet
+  function lookOn(search) {
+    for (let i = 0; i < 4; i++) {
+      const { done, value } = search.next();
+      if (done) return value;
+      if (value) return;
+    }
+  }
+
+  function canLeave(spot) {
+    const search = wayOut(spot, 2.5, false);
+    for (;;) {
+      const { done, value } = search.next();
+      if (done) return value;
+    }
+  }
+
+  const inRoom = spot => !!room?.closed && room.cells.has(`${Math.round((spot.x - room.from.x) / CELL)},${Math.round((spot.z - room.from.z) / CELL)}`);
+
   // Out of a hole: back to where you last stood well, or if that is this hole too, to the nearest open spot
   function rescue() {
-    if (safe.distanceTo(feet) > 3) return reset(safe);
+    if (safe.distanceTo(feet) > 3 && !inRoom(safe)) return reset(safe);
     const TURN = 2.4, spot = new THREE.Vector3();   // TURN: as in walk.js
-    for (let i = 4; i < 400; i++) {
+    for (let i = 4; i < 4000; i++) {
       const r = 0.5 * Math.sqrt(i);
       spot.set(feet.x + r * Math.cos(i * TURN), 0, feet.z + r * Math.sin(i * TURN));
-      spot.y = ground(spot.x, spot.z, feet.y + HEIGHT);
-      if (spot.y > -Infinity && !contact(spot.x, spot.y, spot.z, HEIGHT, 0.4).depth && canLeave(spot)) return reset(spot);
+      if (inRoom(spot)) continue;
+      spot.y = ground(spot.x, spot.z, feet.y + (room?.closed ? 5 : HEIGHT));   // a closed place may be a pit
+      const level = [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].every(([a, b]) => Math.abs(ground(spot.x + a, spot.z + b, spot.y + STEP, 2 * STEP) - spot.y) < STEP);   // not the top of a wall
+      if (level && !contact(spot.x, spot.y, spot.z, HEIGHT, 0.4).depth && canLeave(spot)) return reset(spot);
     }
+  }
+
+  // The same for a closed place of up to ROOM wide, where you may just be looking around
+  function watchRoom(x, z) {
+    if (room && (Math.hypot(feet.x - room.from.x, feet.z - room.from.z) > ROOM || room.closed && !inRoom(feet))) room = null;
+    room ??= { from: feet.clone(), walls: new Set(), again: ticks + 240 };
+    if (stopped > 0.2) room.walls.add(Math.round(Math.atan2(x, z) / (Math.PI / 4)) & 7);
+    if (!room.search && !room.closed && grounded && ticks >= room.again) {
+      room.from.copy(feet);
+      room.cells = new Set();
+      room.search = wayOut(feet.clone(), ROOM, true, room.cells);
+    }
+    const out = room.search && lookOn(room.search);
+    if (out !== undefined && room.search) {
+      room.search = null;
+      room.closed = !out;
+      room.again = ticks + 480;
+      if (out) room.walls.clear();
+    }
+    if (room.closed && room.walls.size >= TRIES) rescue();
   }
 
   // Gaps and holes. moved: metres in this tick.
@@ -323,13 +417,18 @@ export function makeRunner({ feet, solid }) {
         break;
       }
     }
-    if (anchor.distanceTo(feet) > 2) {
+    if (Math.hypot(feet.x - anchor.x, feet.z - anchor.z) > 2 || Math.abs(feet.y - anchor.y) > 4) {   // jumping up and down in a hole is no way out of it
       anchor.copy(feet);
       trapped = 0;
       walls.clear();
     } else if (trying) trapped += TICK;
     if (stopped > 0.2) walls.add(Math.round(Math.atan2(x, z) / (Math.PI / 4)) & 7);
-    if (trapped > 2 * TRAPPED && walls.size >= WALLS || trapped > TRAPPED && ticks % 120 === 0 && !canLeave(feet)) rescue();
+    if (trapped < TRAPPED) hole = null;
+    else if (!hole && ticks % 120 === 0) hole = wayOut(feet.clone(), 2.5);
+    const out = hole && lookOn(hole);
+    if (hole && out !== undefined) hole = null;
+    if (trapped > 2 * TRAPPED && walls.size >= WALLS || out === false) rescue();
+    else watchRoom(x, z);
   }
 
   function tick(yaw, pitch, keys) {
@@ -400,6 +499,9 @@ export function makeRunner({ feet, solid }) {
     }
     if (speed() > TOP) scale(TOP);
 
+    const rate = (speed() + 1) * TICK;   // stairs of up to 45 degrees at any speed. Steeper than that is a wall going up, and a fall going down
+    climbed = Math.max(climbed - rate, 0);
+    sunk = Math.max(sunk - rate, 0);
     const y = feet.y, parts = Math.max(1, Math.ceil(speed() * TICK / STRIDE));   // short moves, so no wall is skipped
     for (let i = 0; i < parts && !ladder; i++) {
       moveLevel(TICK / parts, x, z);
@@ -431,7 +533,7 @@ export function makeRunner({ feet, solid }) {
   function moveCamera(cos, sin) {
     settle(dip, 12);
     settle(lag, 22);
-    lag[0] = THREE.MathUtils.clamp(lag[0], -0.6, 0.6);
+    lag[0] = THREE.MathUtils.clamp(lag[0], -0.9, 0.9);
     eyes = ease(eyes, low ? LOW_EYES : EYES, 14);
     roll = ease(roll, sliding ? SLIDE_LEAN : -LEAN * (v.x * cos - v.z * sin) / SPEED, 8);
     wider = ease(wider, WIDER * THREE.MathUtils.clamp((speed() - SPEED) / (TOP - SPEED), 0, 1), 5);
@@ -444,11 +546,12 @@ export function makeRunner({ feet, solid }) {
     safe.copy(spot);
     anchor.copy(spot);
     walls.clear();
+    room = hole = null;
     v.set(0, 0, 0);
     grounded = true;
     low = slim = sliding = false;
     vault = ladder = null;
-    wanted = coyote = rest = fresh = bent = thin = apart = tired = lost = firm = stopped = trapped = roll = wider = 0;
+    wanted = coyote = rest = fresh = bent = thin = apart = tired = lost = firm = stopped = trapped = climbed = sunk = roll = wider = 0;
     lag.fill(0);
     dip.fill(0);
     eyes = EYES;
@@ -474,6 +577,7 @@ export function makeRunner({ feet, solid }) {
       lastYaw ??= yaw;
       if (dt > 0) {
         solid.refresh();
+        solid.ready(feet.x + 0.3 * v.x, feet.z + 0.3 * v.z, feet.y - 1, feet.y + HEIGHT + 1, 1);   // where you will be in a moment
         left += dt;
         while (left >= TICK - 1e-9) {
           left = Math.max(left - TICK, 0);

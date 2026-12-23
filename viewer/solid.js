@@ -119,7 +119,7 @@ function cut(axis, at, side) {
 // meshes(): every mesh that can be stood on or walked into, visible ones only
 export function makeSolid(meshes) {
   const placed = new Map(), blocks = new Map(), around = new THREE.Box3();
-  let here = [], unread = [], seen = 0, held = 0, bottom = 0, top = 0, asked = 0, calls = 0;   // here: the meshes there are now; seen: tells one set of them from another
+  let here = [], unread = [], seen = 0, held = 0, bottom = 0, top = 0, asked = 0, calls = 0, early = true;   // early: a block may still be made ahead of time in this frame; here: the meshes there are now; seen: tells one set of them from another
 
   function place(mesh) {
     const shape = shapeOf(mesh.geometry), g = mesh.geometry, { unit } = shape;
@@ -134,6 +134,7 @@ export function makeSolid(meshes) {
   // Call this once per frame, before asking anything: models arrive one by one and can be switched off. It looks four times a second,
   // or at once if you say so.
   function refresh(atOnce = false) {
+    early = true;
     for (const end = performance.now() + 1; unread.length && performance.now() < end;) unread.pop().build();   // a little per frame, or the first visit stutters
     if (calls++ % 15 && !atOnce) return;
     const list = meshes(), sum = list.reduce((n, m) => n + m.id, list.length);
@@ -175,8 +176,27 @@ export function makeSolid(meshes) {
     return list.length ? { list: Float64Array.from(list), cells, asked: new Uint32Array(list.length / 9) } : null;
   }
 
+  const keyOf = (bx, by, bz) => ((bx + 65536) * 131072 + bz + 65536) * 1024 + by + 512;
+
+  // Is everything within wide metres of a place, from low to high, read already? If not, this reads one block of it, at most once per frame.
+  function ready(x, z, low, high, wide = 0.5) {
+    if (unread.length) return false;
+    const at = v => Math.floor(v / BLOCK);
+    for (let bx = at(x - wide); bx <= at(x + wide); bx++) {
+      for (let bz = at(z - wide); bz <= at(z + wide); bz++) {
+        for (let by = at(high); by >= at(Math.max(low, bottom)); by--) {
+          if (blocks.has(keyOf(bx, by, bz))) continue;
+          if (early) blockAt(bx, by, bz);
+          early = false;
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   function blockAt(bx, by, bz) {
-    const key = ((bx + 65536) * 131072 + bz + 65536) * 1024 + by + 512;
+    const key = keyOf(bx, by, bz);
     let block = blocks.get(key);
     if (block === undefined) {
       if (held > MOST) {
@@ -313,15 +333,12 @@ export function makeSolid(meshes) {
   const RUNG = [0.25, 1.15], THIN = 0.075, APART = [0.18, 0.46], REACH = 0.6;   // metres: length, width and spacing of the rungs
   function ladder(x, y, z, dx, dz) {
     const bars = [], px = x + dx * REACH / 2, pz = z + dz * REACH / 2;
-    around.min.set(px - REACH, y - 1.4, pz - REACH);   // from below the feet, to get onto it from above
-    around.max.set(px + REACH, y + 2.1, pz + REACH);
+    const wx = Math.abs(dx) * REACH / 2 + Math.abs(dz) * 0.45 + 0.1, wz = Math.abs(dz) * REACH / 2 + Math.abs(dx) * 0.45 + 0.1;
+    around.min.set(px - wx, y - 1.4, pz - wz);   // from below the feet, to get onto it from above
+    around.max.set(px + wx, y + 2.1, pz + wz);
     near(around, () => {
-      let long = 0, from = a, to = b;
-      for (const [p, q] of [[a, b], [b, c], [c, a]]) {
-        const d = p.distanceToSquared(q);
-        if (d > long) [long, from, to] = [d, p, q];
-      }
-      long = Math.sqrt(long);
+      const ab = a.distanceToSquared(b), bc = b.distanceToSquared(c), ca = c.distanceToSquared(a), long = Math.sqrt(Math.max(ab, bc, ca));
+      const from = ab >= bc && ab >= ca ? a : bc >= ca ? b : c, to = from === a ? b : from === b ? c : a;
       if (long < RUNG[0] || long > RUNG[1] || Math.abs(from.y - to.y) > 0.03) return;
       const area = edge.subVectors(b, a).cross(other.subVectors(c, a)).length();
       if (area / long > THIN) return;
@@ -343,5 +360,5 @@ export function makeSolid(meshes) {
     return best;
   }
 
-  return { refresh, near, ground, contact, blocked, stride, ladder, get empty() { return !here.length; } };
+  return { refresh, ready, near, ground, contact, blocked, stride, ladder, get empty() { return !here.length; } };
 }
