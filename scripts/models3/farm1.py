@@ -56,10 +56,11 @@ def hose(K, pts, r):
         parts.turn(K, [(-0.05, r), (-0.05, r * 1.18), (0.12, r * 1.18), (0.14, r)], a, d, 20)
 
 
-def valve_frame(K, a0, a1, b0, b1, h, rng):
-    """Open frame with groups of valves: the outline is measured. What stands in it follows close views of such a
-    group: loops with two small drives, big valves with a red or orange drive, bare standpipes, cabinets, and
-    two headers on top. Which of them stands where is a guess."""
+def valve_frame(K, a0, a1, b0, b1, h, rng, avoid=()):
+    """Open frame with groups of valves: the outline is measured. What stands in it follows close views of
+    such a group: loops with two small drives, big valves with a red or orange drive, bare standpipes,
+    cabinets, and two headers on top. Which of them stands where is a guess. avoid = points where other
+    pipes come down."""
     deep = 2.0
     pumpparts.pod_frame(K, (a0, b0, SLAB), a=round(a1 - a0, 2), b=round(b1 - b0, 2), h=round(h - SLAB, 2))
     rows = max(1, int((b1 - b0 - 0.1) / deep))
@@ -71,6 +72,9 @@ def valve_frame(K, a0, a1, b0, b1, h, rng):
         x, i = a0 + 0.5, first + 3 * j
         ends = []
         while x < a1 - 0.45:
+            if any(abs(p - x) < 0.72 and y - 2.1 < q < y + 0.25 for p, q in avoid):
+                x += 0.2
+                continue
             kind = order[i % len(order)]
             i += 1
             if kind in ("drum", "can"):
@@ -86,18 +90,18 @@ def valve_frame(K, a0, a1, b0, b1, h, rng):
                 x += 0.8
             else:
                 pumpparts.standpipe(
-                    K, (x, y - 0.75, SLAB), (-1, 0, 0), h=round(top - SLAB, 2), r=0.15, out=0.1
+                    K, (x, y - 1.05, SLAB), (-1, 0, 0), h=round(top - SLAB, 2), r=0.15, out=0.1
                 )
-                pumpparts.cabinet(K, (x + 0.35, y - 1.45, SLAB), (-1, 0, 0), k=0.9)
+                pumpparts.cabinet(K, (x + 0.35, y - 1.7, SLAB), (-1, 0, 0), k=0.9)
                 x += 0.9
         # header over the bends of the big valves, and a thinner one in front of it
-        for dy, r in ((1.6, 0.11), (0.75, 0.1)):
+        for dy, r in ((1.6, 0.11), (1.05, 0.1)):
             K.mat("weathered").tube((a0 - 0.25, y - dy, top), (a1 + 0.25, y - dy, top), r, 22)
             for x, s in ((a0 - 0.25, -1), (a1 + 0.25, 1)):
                 blind(K, (x, y - dy, top), (s, 0, 0), r)
             for x in np.arange(a0 + 1.1, a1 - 0.4, 1.9):
                 flange(K, (x - 0.08, y - dy, top), (x + 0.08, y - dy, top), r)
-    instrument_stand(K, (a1 + 0.35, b1 - 0.3, SLAB), [(a1 - 0.45, b1 - 0.4, 1.0), (a1 - 0.9, b1 - 0.5, 1.0)])
+    instrument_stand(K, (a1 + 0.35, b1 - 0.3, SLAB), [(a1 - 0.06, b1 - 0.35, h - 0.05)])
 
 
 def barrier(K, a, b, h=0.85, base=LANE):
@@ -242,17 +246,11 @@ def loading_yard(K):
         hand_valve(K, (286.35, y + 1.6, SLAB + 0.28), (0, 1, 0), 0.11)
     station(K, 289.5, 38.4)
     # yellow posts, three between every two stations and four at the north end
-    K.mat("yellow")
     rows = [37.8, 36.35, 34.85, 33.45] + [
         s + d for s in (30.25, 24.6, 19.5, 13.8, 7.9, 2.3, -2.7, -8.9, -14.8) for d in (0, -1.45, -2.9)
     ]
     for y in rows:
-        K.lathe(
-            (288.15, y, SLAB),
-            (288.15, y, SLAB + 1.17),
-            [(0, 0.105), (0.96, 0.105), (0.99, 0.07), (1, 0.01)],
-            16,
-        )
+        pumpparts.bollard(K, (288.15, y, SLAB))
     # one filling pipe runs out into the yard, with two more stations
     K.mat("black").tube((288.0, 31.65, SLAB + 0.42), (303.0, 31.95, SLAB + 0.42), 0.11, 14)
     for x in np.arange(290, 303, 2.6):
@@ -454,20 +452,24 @@ def risers(K):
     K.mat("black").beam((282.8, 31.6, 5.7), (282.8, 31.6, 6.4), 0.14)
     for z in (3.0, 3.25, 3.5):  # thin lines from the posts across to the filling stations
         K.mat("tubing")
-        parts.bent(K, [(282.6, 31.3, z), (286.5, 31.9, z - 0.15)], 0.022, 0.1, 8, 3)
+        e = 33.6 + 0.16 * (z - 3.25)
+        parts.bent(K, [(282.6, 31.3, z), (288.46, e, z), (288.46, e, 1.62)], 0.022, 0.1, 8, 3)
         K.mat("zinc")
         parts.rbox(K, (282.58, 31.32, z), (0.09, 0.09, 0.05), 0.004)
+    K.mat("grey")
+    parts.rbox(K, (288.46, 33.6, 1.5), (0.13, 0.2, 0.26), 0.008)  # box on the post of the station
     # valve frames: either side of the risers, east of the low rack and west of it
     rng = np.random.default_rng(41)
-    valve_frame(K, 277.9, 282.0, 32.9, 38.6, 2.1, rng)
+    valve_frame(K, 277.9, 282.0, 32.9, 38.6, 2.1, rng, ((280.5, 35.1), (281.4, 32.6), (279.6, 33.7)))
     valve_frame(K, 278.2, 283.2, 26.0, 29.4, 1.9, rng)
     valve_frame(K, 258.2, 261.2, 31.6, 38.4, 1.9, rng)
     valve_frame(K, 247.7, 250.6, 36.0, 39.8, 2.0, rng)
     for x, y, q in ((248.4, 40.3, 0.14), (249.5, 40.3, 0.14), (252.5, 38.2, 0.2)):  # from the main rack
+        z = u - 0.92
         K.mat("weathered")
-        swept(K, [(x, 44.2, u - 0.5), (x, y, u - 0.5), (x, y, SLAB)], q, 0.4, 20, 8)
-        flange(K, (x, y + 1.5, u - 0.5), (x, y + 1.32, u - 0.5), q)
-        lagged(K, (x, y, u - 1.1), (x, y, 1.7), q + 0.035)
+        swept(K, [(x, 43.8, u - 0.2), (x, 43.8, z), (x, y, z), (x, y, SLAB)], q, 0.4, 20, 8)
+        flange(K, (x, y + 1.5, z), (x, y + 1.32, z), q)
+        lagged(K, (x, y, z - 0.6), (x, y, 1.7), q + 0.035)
         ball_valve(K, (x, y, 1.25), (0, 0, 1), q, up=(0, 1, 0))
         parts.turn(K, [(0, q * 1.9), (0.03, q * 1.9), (0.032, q)], (x, y, SLAB), (0, 0, 1), 22)
     # pipes from the south frame into the small tank
@@ -553,7 +555,7 @@ def rack_end(K):
     x0, x1, y0, y1 = 284.3, 286.3, 42.5, 46.2
     low, m = -LIFT, (x0 + x1) / 2
     rings = (LOWER - 1.1, LOWER - 0.48, LOWER + 0.95, UPPER - 0.42)
-    for x, s in ((x0, 1), (x1, -1)):
+    for x in (x0, x1):
         for y, z in ((y0, SLAB), (y1, low)):
             pumpparts.tall_post(K, (x, y, z), h=round(LOWER - 0.6 - z, 2), w=0.26, pad=True)
             K.mat("black").beam((x, y, LOWER - 0.6), (x, y, UPPER + 0.75), 0.17)
@@ -614,7 +616,7 @@ def yard_wall(K):
         rail_run(K, [p, q])
         if s[1] < 0.5 or LIFT < 0.5:
             continue
-        for i, t in enumerate(np.arange(1.5, length, 3.05)):  # channel posts on the face, two pipes on them
+        for t in np.arange(1.5, length, 3.05):  # channel posts on the face, two pipes on them
             pumpparts.wall_post(K, (*(a + d * t + s * 0.13), low), (*d, 0), h=round(top - low - 0.05, 2))
         for h, colour in ((0.62, "flangegrey"), (0.86, "tubing")):
             K.mat(colour).tube((*(a + s * 0.3), low + h), (*(b + s * 0.3), low + h), 0.05, 12)

@@ -1,6 +1,6 @@
 """Detailed parts of the pump farm and of the plumbing beside Pad 1, for use like parts.py (same rules).
 
-Shapes: a ground-level picture of the pump rows of June 2025, aerial photos of 7 and 13 December 2026 and
+Shapes: ground-level pictures of the pump rows, aerial photos of 7 and 13 December 2026 and
 ground-level photos of 5 November 2026. Small fittings that no picture shows, and everything inside the pumps'
 lanterns, are drawn the way such machines are usually built. No maker's name or logo is shown."""
 
@@ -167,7 +167,8 @@ def around(a, r, z):
 
 
 def outline(K, pts, axis, t):
-    """Plate of thickness t from a flat outline; axis = its normal (t/2 lies to either side of the outline)."""
+    """Plate of thickness t from a flat outline; axis = its normal (t/2 lies to either side of the
+    outline)."""
     axis = unit(V(*axis))
     p = [V(*q) for q in pts]
     n = len(p)
@@ -322,7 +323,8 @@ def louvre_band(K, r, z0, z1, n, m="steel"):
 
 
 def terminal_box(K, a, r, z, size, m):
-    """Big electric box on brackets beside a drum: door with hinges and screws, rain lid. Returns its middle."""
+    """Big electric box on brackets beside a drum: door with hinges and screws, rain lid. Returns its
+    middle."""
     w, d, h = size
     o = around(a, 1, 0)
     s = V(-o[1], o[0], 0)
@@ -350,11 +352,11 @@ def terminal_box(K, a, r, z, size, m):
 
 @part
 def big_motor(K, m="motorgrey"):
-    """Upright motor of the north row, 1.6 m wide, on its open lantern. Origin on the axis at the height of the
-    discharge deck; the lantern stands on z = 1.06, the motor's top is at z = 5.0.
+    """Upright motor of the north row, 1.6 m wide, on its open lantern. Origin on the axis at the height of
+    the discharge deck; the lantern stands on z = 1.06, the motor's top is at z = 5.0.
 
-    The picture shows the seam, the band of openings, the air intake, the boxes with their conduit, the plates
-    and the sensor lead, the lantern's windows, its guards and its ears with an eye."""
+    The picture shows the seam, the band of openings, the air intake, the boxes with their conduit, the
+    plates and the sensor lead, the lantern's windows, its guards and its ears with an eye."""
     r = 0.8
     low, top, z0, z1 = 1.12, 2.11, 2.25, 5.0
     # lantern: bottom ring, four walls, windows, guards, ears, top ring
@@ -558,8 +560,8 @@ def pair(K, m="flangegrey", bolts=16):
 
 @part
 def tied_joint(K, length=1.6, m="flangegrey"):
-    """Expansion joint for a pipe of radius R = 0.25: bellows under a smooth cover between two flange pairs, held
-    by four tie rods in three-cornered lugs. x along the pipe, origin in the middle."""
+    """Expansion joint for a pipe of radius R = 0.25: bellows under a smooth cover between two flange pairs,
+    held by four tie rods in three-cornered lugs. x along the pipe, origin in the middle."""
     R, h = 0.25, length / 2
     for s in (-1, 1):
         sub(K, pair, X * s * h, m=m)
@@ -598,14 +600,15 @@ def tied_joint(K, length=1.6, m="flangegrey"):
 
 
 def pipe_stand(K, at, h, r, m="flangegrey"):
-    """Jack stand under a pipe of radius r whose axis is h above the foot; the pipe runs along the unit's y."""
+    """Jack stand under a pipe of radius r whose axis is h above the foot; the pipe runs along the unit's
+    y."""
     k = r / 0.25
     sub(K, jack_stand, at, (0, 1, 0), k=k, h=h / k, m=m)
 
 
 def goal_post(K, y, x0, x1, top, foot=0.0, w=0.1):
-    """Black support frame across the pipes at y: posts with foot plates and bolts, corner plates, cross beam with
-    its top at `top`."""
+    """Black support frame across the pipes at y: posts with foot plates and bolts, corner plates, cross
+    beam with its top at `top`."""
     K.mat("black").beam((x0 - 0.08, y, top - w / 2), (x1 + 0.08, y, top - w / 2), w, w)
     e, under = w / 2, top - w
     for x, s in ((x0, 1), (x1, -1)):
@@ -622,9 +625,9 @@ def goal_post(K, y, x0, x1, top, foot=0.0, w=0.1):
 
 @part
 def pump_head(K, big=True, m="weathered"):
-    """Discharge head of a pump: base plate with anchor bolts over the opening of the deck, barrel with its ring
-    of large nuts, necks towards both lines, vent and drain with needle valves, seal hoses; the steel can of the
-    pump below the deck. Origin on the axis at the deck."""
+    """Discharge head of a pump: base plate with anchor bolts over the opening of the deck, barrel with its
+    ring of large nuts, necks towards both lines, vent and drain with needle valves, seal hoses; the steel
+    can of the pump below the deck. Origin on the axis at the deck."""
     r, ring, n = (0.54, 0.74, 16) if big else (0.46, 0.64, 16)
     top = 1.06 if big else 1.08
     z = Z_DISCHARGE - Z_HIGH
@@ -702,7 +705,7 @@ def slim_motor(K, m="motorgrey"):
     """Slim upright motor of the south row on its tall lantern. Origin on the axis at the discharge deck; the
     lantern goes on from the pump's head at z = 1.08, the motor's top is at z = 4.82.
 
-    Pictures of April 2026 show the smooth upper drum with its ring of openings, the ribs below it, the two ears,
+    Pictures show the smooth upper drum with its ring of openings, the ribs below it, the two ears,
     the boxes and the plate, and the lantern with four windows, guards and ears."""
     r, low, top = 0.43, 1.08, 2.06
     K.mat("weathered")
@@ -838,10 +841,9 @@ def slim_motor(K, m="motorgrey"):
     side_plate(K, 238, r + 0.002, z0 + 0.95, 0.24, 0.4, 0.012)
     K.mat("label")
     for u, h, w, g in (
-        (0, 1.09, 0.17, 0.07),
-        (-3, 0.97, 0.08, 0.1),
-        (4, 0.95, 0.07, 0.13),
-        (-3, 0.82, 0.08, 0.06),
+        (0, 1.09, 0.17, 0.05),
+        (0, 1.0, 0.17, 0.05),
+        (0, 0.83, 0.17, 0.05),
     ):
         side_plate(K, 238 + u, r + 0.014, z0 + h, w, g, 0.003)
     side_plate(K, 268, r, joint_z + 0.3, 0.24, 0.07, 0.004)
@@ -872,8 +874,8 @@ def slim_motor(K, m="motorgrey"):
 
 @part
 def lamp_post(K, h=5.6):
-    """Lamp post beside a pump: square post with foot plate, conduit on stand-off clamps with its hood and cable
-    loop on top, cross arm along y, two flat LED lights whose long side lies along x."""
+    """Lamp post beside a pump: square post with foot plate, conduit on stand-off clamps with its hood and
+    cable loop on top, cross arm along y, two flat LED lights whose long side lies along x."""
     K.mat("black").beam((0, 0, 0), (0, 0, h), 0.13)
     rbox(K, (0, 0, 0.01), (0.34, 0.34, 0.02), 0.003)
     for a in (X, Y):
@@ -935,9 +937,9 @@ def lamp_post(K, h=5.6):
 
 @part
 def strainer(K, m="flangegrey"):
-    """Basket strainer in a line of radius 0.254 along y: barrel, two flanged necks, thick double flange with a
-    ring of tall studs, blind cover with its own ring of studs and an eye, drain, three legs. Origin on the pipe
-    axis; stands on z = -0.92."""
+    """Basket strainer in a line of radius 0.254 along y: barrel, two flanged necks, thick double flange
+    with a ring of tall studs, blind cover with its own ring of studs and an eye, drain, three legs. Origin
+    on the pipe axis; stands on z = -0.92."""
     r = 0.42
     K.mat(m)
     base = [(-0.72, 0.03), (-0.72, 0.16), (-0.66, 0.32), (-0.56, r), (0.36, r), (0.36, 0.2)]
@@ -991,8 +993,8 @@ def strainer(K, m="flangegrey"):
 
 @part
 def suction_set(K, m="taupe"):
-    """Suction side of one pump: riser with a long elbow, butterfly valve with its red spring drive, strainer and
-    S-bend up to the pump, on jack stands. Origin below the pump's axis on the low deck."""
+    """Suction side of one pump: riser with a long elbow, butterfly valve with its red spring drive,
+    strainer and S-bend up to the pump, on jack stands. Origin below the pump's axis on the low deck."""
     r, z, up = 0.254, Z_SUCTION - Z_LOW, Z_DISCHARGE - Z_LOW
     along = (0, 1, 0)
     K.mat("steelD")  # collar where the riser comes through the deck
@@ -1174,9 +1176,9 @@ def instrument_rack(K):
 
 @part
 def discharge_set(K, m="weathered"):
-    """Discharge side of one pump up to its check valve: butterfly valve with a red spring drive, tied expansion
-    joint, check valve, bypass line with an orange-driven ball valve, conduit, supports. Origin on the upper deck
-    below the pump's axis; the last flange is at y = -6.24."""
+    """Discharge side of one pump up to its check valve: butterfly valve with a red spring drive, tied
+    expansion joint, check valve, bypass line with an orange-driven ball valve, conduit, supports. Origin on
+    the upper deck below the pump's axis; the last flange is at y = -6.24."""
     r, z = 0.24, Z_DISCHARGE - Z_HIGH
     along = (0, -1, 0)
     K.mat(m)
@@ -1300,8 +1302,9 @@ def braced(K, a, b, w=0.12, plate_w=0.3, m="black"):
 
 @part
 def trestle(K, full=True):
-    """Steel under one pump of a row: eight legs with foot plates under the upper deck, X bracing with gussets,
-    ties, the slanting braces towards the next pump. Origin on the pad below the pump's axis; top at z = 4.55."""
+    """Steel under one pump of a row: eight legs with foot plates under the upper deck, X bracing with
+    gussets, ties, the slanting braces towards the next pump. Origin on the pad below the pump's axis; top
+    at z = 4.55."""
     a, b, ys = -1.37, 0.75, (1.35, -0.75, -2.5, -8.4)
     top = Z_HIGH - 0.45 - PAD
     for u in (a, b):
@@ -1351,8 +1354,9 @@ def trestle(K, full=True):
 
 @part
 def low_frame(K, full=True):
-    """Braced frame under the low deck at one pump: four posts of H section with foot plates, bottom beams, one
-    diagonal in each frame and one the other way towards the next pump. Origin on the pad; top at z = 2.45."""
+    """Braced frame under the low deck at one pump: four posts of H section with foot plates, bottom beams,
+    one diagonal in each frame and one the other way towards the next pump. Origin on the pad; top at z =
+    2.45."""
     top = Z_LOW - 0.45 - PAD
     for y in (9.9, 5.6):
         for u in (-0.9, 0.9):
@@ -1393,8 +1397,8 @@ def suction_branch(K, m="flangegrey"):
 
 @part
 def deck_edge(K, length=4.0, h=0.4, m="black"):
-    """Channel along the edge of a deck, x from 0 to length, face towards -y, top at z = 0: flanges, stiffeners,
-    a bolted joint at its end, toe plate."""
+    """Channel along the edge of a deck, x from 0 to length, face towards -y, top at z = 0: flanges,
+    stiffeners, a bolted joint at its end, toe plate."""
     K.mat(m)
     K.beam((0, 0.01, -h / 2), (length, 0.01, -h / 2), 0.02, h, up=Z)
     for z in (-0.012, -h + 0.012):
@@ -1410,8 +1414,8 @@ def deck_edge(K, length=4.0, h=0.4, m="black"):
 
 @part
 def instrument_post(K):
-    """Post of 1.35 m with a transmitter on a five-valve manifold, a small junction box and its conduit. Origin at
-    the foot; front to +x, two tubes leave the manifold at z = 1.05."""
+    """Post of 1.35 m with a transmitter on a five-valve manifold, a small junction box and its conduit.
+    Origin at the foot; front to +x, two tubes leave the manifold at z = 1.05."""
     K.mat("black").beam((0, 0, 0), (0, 0, 1.02), 0.07, 0.07)
     rbox(K, (0, 0, 0.007), (0.2, 0.2, 0.014), 0.002)
     K.mat("zinc")
@@ -1429,8 +1433,8 @@ def instrument_post(K):
 
 @part
 def jacket(K, length=5.3, r=0.33, m="jacket", spiral=False):
-    """Insulated piece of a cold pipe along x from 0 to length: black jacket of radius r with lap seams, or wound
-    in a spiral, and the yellow foam round the bare pipe at both ends."""
+    """Insulated piece of a cold pipe along x from 0 to length: black jacket of radius r with lap seams, or
+    wound in a spiral, and the yellow foam round the bare pipe at both ends."""
     K.mat(m)
     n = 24
     prof = [(0, r * 0.86), (0, r)]
@@ -1459,8 +1463,8 @@ def jacket(K, length=5.3, r=0.33, m="jacket", spiral=False):
 
 @part
 def strap(K, m="zinc"):
-    """Flat strap with two bolted ears that holds a pipe of radius R = 0.25 down on a beam at z = -R; x along the
-    pipe."""
+    """Flat strap with two bolted ears that holds a pipe of radius R = 0.25 down on a beam at z = -R; x
+    along the pipe."""
     R = 0.25
     K.mat(m)
     p = [(math.cos(a), math.sin(a)) for a in np.radians(np.linspace(-8, 188, 15))]
@@ -1480,7 +1484,8 @@ def strap(K, m="zinc"):
 
 
 def seat(K, c, d, w, h, m="black"):
-    """Plate with four nuts where a beam (width w, height h) meets a face at c; d points back along the beam."""
+    """Plate with four nuts where a beam (width w, height h) meets a face at c; d points back along the
+    beam."""
     c, d = V(*c), unit(V(*d))
     s = unit(np.cross(Z, d))
     K.mat(m)
@@ -1493,8 +1498,8 @@ def seat(K, c, d, w, h, m="black"):
 
 @part
 def rack_bent(K, w=3.2, levels=(4.65, 6.15, 7.36), head=7.85, spliced=True):
-    """Pair of posts of a pipe rack with its cross beams: x along the rack, origin on the ground in the middle.
-    levels = tops of the beams, head = height of the pale cap plates."""
+    """Pair of posts of a pipe rack with its cross beams: x along the rack, origin on the ground in the
+    middle. levels = tops of the beams, head = height of the pale cap plates."""
     for e in (-w / 2, w / 2):
         K.mat("black").ibeam((0, e, 0), (0, e, head), 0.28, 0.28)
         sub(K, steelwork.column_foot, (0, e, 0), w=0.5)
@@ -1549,8 +1554,8 @@ def rack_brace(K, span=3.2, rise=2.5):
 
 @part
 def pipe_post(K, h=2.5, wide=0.5):
-    """Post under a pipe across y: H section, foot plate with anchors, cross head with ribs and two guide plates.
-    Origin on the ground; the pipe rests on z = h."""
+    """Post under a pipe across y: H section, foot plate with anchors, cross head with ribs and two guide
+    plates. Origin on the ground; the pipe rests on z = h."""
     K.mat("black").ibeam((0, 0, 0.02), (0, 0, h - 0.1), 0.15, 0.15)
     rbox(K, (0, 0, 0.012), (0.32, 0.32, 0.024), 0.004)
     K.beam((-wide / 2, 0, h - 0.05), (wide / 2, 0, h - 0.05), 0.15, 0.1)
@@ -1599,8 +1604,9 @@ def lattice_tower(K, h=5.7, half=0.42):
 
 @part
 def saddle(K, r=0.92, h=3.3, m="shelltan"):
-    """Saddle under a round shell of radius r along y whose axis is h above the ground: wear plate, web, ribs and
-    base plate on a braced steel frame. How it stands is a guess; the pictures show only shell and header."""
+    """Saddle under a round shell of radius r along y whose axis is h above the ground: wear plate, web,
+    ribs and base plate on a braced steel frame. How it stands is a guess; the pictures show only shell and
+    header."""
     low = -r - 0.2
     arc = [V(r * math.cos(a), 0, r * math.sin(a)) for a in np.radians(np.linspace(-155, -25, 15))]
     K.mat(m)
@@ -1643,8 +1649,9 @@ def dished(r, a, b, deep=0.55, n=7):
 
 @part
 def exchanger_shell(K, length=7.0, necks=(1.3, 2.85, 4.4, 5.95), blind_y=6.45, open_y=0.75):
-    """Exchanger shell of 1.84 m along y from its tip at 0, with weld seams, a bolted channel head, lugs, drain
-    and saddles 3.3 m above the ground, and its own header on four flanged necks 1.57 m above the axis."""
+    """Exchanger shell of 1.84 m along y from its tip at 0, with weld seams, a bolted channel head, lugs,
+    drain and saddles 3.3 m above the ground, and its own header on four flanged necks 1.57 m above the
+    axis."""
     r, up = 0.92, 1.57
     s = 1 if blind_y > open_y else -1
     left, right = dished(r, 0, length)
@@ -1693,8 +1700,9 @@ def exchanger_shell(K, length=7.0, necks=(1.3, 2.85, 4.4, 5.95), blind_y=6.45, o
 
 @part
 def clad_vessel(K, length=10.2, r=1.4, seams=(), necks=(), neck=1.65, m="cladding", stand=3.45):
-    """Insulated vessel along y from its tip at 0 in sheet-metal courses with lap joints, screwed seams, dark
-    bands with toggles and heads made of gores; flanged necks carry the header at height `neck` above the axis."""
+    """Insulated vessel along y from its tip at 0 in sheet-metal courses with lap joints, screwed seams,
+    dark bands with toggles and heads made of gores; flanged necks carry the header at height `neck` above
+    the axis."""
     left, right = dished(r, 0, length, 0.62)
     K.mat(m)
     turn(K, left, d=Y, n=48)
@@ -1790,8 +1798,8 @@ def skid(K, length=11.0, wide=6.5):
 
 
 def sleeve(K, corner, u, w, cut, r, m="weathered", steps=7):
-    """Pale sleeve of mitred segments over an elbow of an insulated pipe: corner, way in, way out, length cut off
-    each leg, radius. A strap ring lies on every joint of two segments."""
+    """Pale sleeve of mitred segments over an elbow of an insulated pipe: corner, way in, way out, length
+    cut off each leg, radius. A strap ring lies on every joint of two segments."""
     turned = math.acos(max(-1.0, min(1.0, float(u @ w))))
     half = math.tan(turned / 2)
     side = unit(w - u * (u @ w))
@@ -1821,15 +1829,15 @@ def sleeve(K, corner, u, w, cut, r, m="weathered", steps=7):
 
 @part
 def portal(K, wide=1.0, h=2.0):
-    """Frame of two posts and a cross beam under pipes: beam along x, origin on the ground in the middle, top at
-    z = h; foot plates, corner plates."""
+    """Frame of two posts and a cross beam under pipes: beam along x, origin on the ground in the middle,
+    top at z = h; foot plates, corner plates."""
     goal_post(K, 0, -wide / 2 + 0.08, wide / 2 - 0.08, h, 0, 0.11)
 
 
 @part
 def landing(K, wide=1.2, deep=1.0, h=1.1):
-    """Small platform on four legs with bar grating and a railing on two sides (x and y far sides). Origin = its
-    corner on the ground; h = height of the floor."""
+    """Small platform on four legs with bar grating and a railing on two sides (x and y far sides). Origin =
+    its corner on the ground; h = height of the floor."""
     K.mat("black")
     for x in (0.04, wide - 0.04):
         for y in (0.04, deep - 0.04):
@@ -1877,8 +1885,8 @@ def cabinet(K):
 
 @part
 def run_frame(K, half=0.5, tops=(2.45, 3.45), h=3.7):
-    """Two-storey frame under two pipes that run above each other along y: posts, cross beams with their tops at
-    `tops`, crossed braces, foot plates."""
+    """Two-storey frame under two pipes that run above each other along y: posts, cross beams with their
+    tops at `tops`, crossed braces, foot plates."""
     for s in (-1, 1):
         K.mat("black").ibeam((s * half, 0, 0), (s * half, 0, h), 0.16, 0.16)
         sub(K, steelwork.column_foot, (s * half, 0, 0), k=0.64)
@@ -1897,8 +1905,8 @@ def run_frame(K, half=0.5, tops=(2.45, 3.45), h=3.7):
 
 @part
 def cap(K, m="flangegrey", bolts=8):
-    """Blind flange for small pipes: frame of parts.blind (pipe of R = 0.25 that ends at x = 0), a fifth of its
-    faces."""
+    """Blind flange for small pipes: frame of parts.blind (pipe of R = 0.25 that ends at x = 0), a fifth of
+    its faces."""
     K.mat(m)
     turn(K, [(-0.09, 0.25), (-0.065, 0.31), (-0.06, 0.41), (-0.004, 0.43), (-0.004, 0.3)], n=22)
     turn(
@@ -1920,8 +1928,8 @@ def cap(K, m="flangegrey", bolts=8):
 
 @part
 def small_ball(K, m="castG"):
-    """Flanged ball valve for small pipes: frame and size of parts.ball_body (R = 0.1 along x, pad at z = 0.2),
-    with plain nuts."""
+    """Flanged ball valve for small pipes: frame and size of parts.ball_body (R = 0.1 along x, pad at z =
+    0.2), with plain nuts."""
     K.mat(m)
     ends = [
         (0.168, 0.1),
@@ -1948,8 +1956,8 @@ def small_ball(K, m="castG"):
 
 @part
 def small_gate(K, m="castG", wheel_m="blue"):
-    """Flanged gate valve for small pipes: size of parts.gate_valve (R = 0.1, 0.4 m along x, stem along z), with
-    plain nuts, yoke, rising stem and handwheel."""
+    """Flanged gate valve for small pipes: size of parts.gate_valve (R = 0.1, 0.4 m along x, stem along z),
+    with plain nuts, yoke, rising stem and handwheel."""
     K.mat(m)
     ends = [(0.2, 0.1), (0.2, 0.17), (0.174, 0.17), (0.172, 0.12), (0.1, 0.118)]
     turn(K, [(-x, r) for x, r in ends] + ends[::-1], n=20)
@@ -2001,8 +2009,8 @@ def sheath(K, pts, r=0.021, bend=0.12):
 
 @part
 def cap_drive(K, m="orange"):
-    """Rack-and-pinion drive with a grey body along x (0.62 m), round coloured caps on its ends and a grey switch
-    box on top. Origin on the stem's axis in the middle of the body; foot at z = -0.27."""
+    """Rack-and-pinion drive with a grey body along x (0.62 m), round coloured caps on its ends and a grey
+    switch box on top. Origin on the stem's axis in the middle of the body; foot at z = -0.27."""
     K.mat("driveG")
     rbox(K, (0, 0, 0), (0.4, 0.2, 0.21), 0.02)
     for z in (-0.075, 0.0, 0.075):
@@ -2137,9 +2145,9 @@ def positioner(K, z=0.15):
 
 @part
 def drum_drive(K, m="driveRed"):
-    """Diaphragm drive as on the big valves of Pad 1: round bolted drum along +x with a three-cornered lifting
-    lug, yoke box, short cylinder behind, positioner, looping hoses. Origin on the stem's axis at the height of
-    the drum's axis; foot at z = -0.42."""
+    """Diaphragm drive as on the big valves of Pad 1: round bolted drum along +x with a three-cornered
+    lifting lug, yoke box, short cylinder behind, positioner, looping hoses. Origin on the stem's axis at
+    the height of the drum's axis; foot at z = -0.42."""
     K.mat(m)
     rbox(K, (0, 0, 0), (0.3, 0.26, 0.3), 0.02)
     front = [
@@ -2224,8 +2232,8 @@ def post_splice(K, w=0.14):
 
 @part
 def pod_frame(K, a=2.0, b=2.0, h=2.0, w=0.13, mid=0.0):
-    """Open frame of square tube over a group of valves: a along x, b along y from its corner on the ground; foot
-    plates, bolted joints in the posts; mid = height of a second ring of rails."""
+    """Open frame of square tube over a group of valves: a along x, b along y from its corner on the ground;
+    foot plates, bolted joints in the posts; mid = height of a second ring of rails."""
     xs = np.linspace(w / 2, a - w / 2, max(2, round(a / 2.2) + 1))
     ys = np.linspace(w / 2, b - w / 2, max(2, round(b / 2.4) + 1))
     for x, y in [(x, y) for x in xs for y in ys if x in (xs[0], xs[-1]) or y in (ys[0], ys[-1])]:
@@ -2275,8 +2283,9 @@ def pipe_clip(K, wide=0.36, m="flangegrey"):
 
 @part
 def loop_set(K, m="weathered", top=1.42):
-    """Bare pipe loop of a valve group, 0.7 m wide and 1.9 m deep: low run with a valve, bend up, upper run back
-    to the front with a second valve; blind flanges look to the front (-y). Origin at the front on the ground."""
+    """Bare pipe loop of a valve group, 0.7 m wide and 1.9 m deep: low run with a valve, bend up, upper run
+    back to the front with a second valve; blind flanges look to the front (-y). Origin at the front on the
+    ground."""
     r, low = 0.075, 0.5
     K.mat(m)
     piped(K, [(0, 0.05, low), (0, 1.62, low), (0, 1.62, top), (0, 0.05, top)], r, 0.17, 18, 7)
@@ -2295,7 +2304,13 @@ def loop_set(K, m="weathered", top=1.42):
     K.tube((0, 1.45, low - r - 0.2), (0, 1.45, 0.02), 0.018, 10)
     line(
         K,
-        [(-r, 1.62, 1.12), (-r - 0.12, 1.62, 1.12), (-r - 0.12, 1.5, 1.12), (-r - 0.12, 1.5, 0.2)],
+        [
+            (-r, 1.62, 1.12),
+            (-r - 0.12, 1.62, 1.12),
+            (-r - 0.12, 1.5, 1.12),
+            (-r - 0.12, 1.5, 0.38),
+            (-r - 0.12, 1.43, 0.38),
+        ],
         0.011,
         0.04,
     )
@@ -2312,8 +2327,8 @@ def loop_set(K, m="weathered", top=1.42):
 @part
 def drum_set(K, m="weathered", top=2.2, can=False):
     """Big valve of a valve group, 1 m wide and 1.9 m deep: pipe of 0.22 m from a blind flange at the front
-    through the valve with its large drive, bend up into a header whose middle is at z = top, a side branch with a
-    small drive. Origin at the front on the ground."""
+    through the valve with its large drive, bend up into a header whose middle is at z = top, a side branch
+    with a small drive. Origin at the front on the ground."""
     r, z = 0.11, 0.62
     K.mat(m)
     piped(K, [(0, 0.05, z), (0, 1.6, z), (0, 1.6, top)], r, 0.24, 22, 8)
@@ -2328,7 +2343,7 @@ def drum_set(K, m="weathered", top=2.2, can=False):
     # side branch
     K.mat(m)
     turn(K, [(0.09, 0.09), (0.13, 0.075), (0.15, 0.05)], (0, 0.33, z), X, 18)
-    piped(K, [(0.1, 0.33, z), (0.42, 0.33, z), (0.42, 1.5, z), (0.42, 1.5, 0.02)], 0.05, 0.12, 16, 6)
+    piped(K, [(0.1, 0.33, z), (0.42, 0.33, z), (0.42, 1.5, z), (0.42, 1.5, -0.12)], 0.05, 0.12, 16, 6)
     capped(K, (0.42, 0.85, z), Y, 0.05, "orange", k=0.5)
     sub(K, joint, (0.42, 1.18, z), Y, Z, 0.5)
     sub(K, joint, (0.42, 1.5, 0.2), Z, X, 0.5)
@@ -2337,7 +2352,14 @@ def drum_set(K, m="weathered", top=2.2, can=False):
     turn(K, [(0.1, 0.04), (0.2, 0.036)], (0, 1.6, 1.85), -Y, 14)
     line(
         K,
-        [(0, 1.4, 1.85), (0.0, 1.33, 1.85), (0.0, 1.33, 1.7), (-0.2, 1.33, 1.7), (-0.2, 1.33, 0.3)],
+        [
+            (0, 1.4, 1.85),
+            (0.0, 1.33, 1.85),
+            (0.0, 1.33, 1.7),
+            (-0.2, 1.33, 1.7),
+            (-0.2, 1.33, 0.46),
+            (-0.2, 1.07, 0.46),
+        ],
         0.01,
         0.05,
     )
@@ -2349,8 +2371,9 @@ def drum_set(K, m="weathered", top=2.2, can=False):
 
 @part
 def standpipe(K, h=3.0, r=0.19, out=0.15, m="taupe"):
-    """Bare upright pipe of Pad 1: ring flange at the foot, blind flange low on its front (-y), small nozzles with
-    gauge and drain, weld seam, studded flange pair above, cone to the radius `out` at the top z = h."""
+    """Bare upright pipe of Pad 1: ring flange at the foot, blind flange low on its front (-y), small
+    nozzles with gauge and drain, weld seam, studded flange pair above, cone to the radius `out` at the top
+    z = h."""
     cone = h - 0.55
     K.mat(m)
     turn(K, [(0.03, r), (cone - 0.35, r)], n=26, d=Z)
@@ -2381,7 +2404,8 @@ def standpipe(K, h=3.0, r=0.19, out=0.15, m="taupe"):
 
 @part
 def riser_cage(K, h=4.5, w=1.16, d=1.06):
-    """Ladder-like frame of square tube round an insulated riser: four posts with foot plates, rungs, joints."""
+    """Ladder-like frame of square tube round an insulated riser: four posts with foot plates, rungs,
+    joints."""
     e, f = w / 2 - 0.08, d / 2 - 0.08
     for x in (-e, e):
         for y in (-f, f):
@@ -2430,9 +2454,9 @@ def drain_loop(K, m="weathered", top=2.88, r=0.085):
 
 @part
 def filling_unit(K):
-    """Filling station of the loading yard: 1.5 m along x, front to -y. Black posts of square tube, two valves
-    with grey drives and round orange caps, S-shaped pipes down to a flange on the ground, a panel with two small
-    hand valves with blue wheels, a tall post for the hoses."""
+    """Filling station of the loading yard: 1.5 m along x, front to -y. Black posts of square tube, two
+    valves with grey drives and round orange caps, S-shaped pipes down to a flange on the ground, a panel
+    with two small hand valves with blue wheels, a tall post for the hoses."""
     w = 0.13
     feet = ((0, 0, 1.9), (0.75, 0, 1.75), (1.5, 0, 1.9), (0, 0.6, 1.75), (1.5, 0.6, 1.75), (1.7, 0.1, 2.6))
     for x, y, h in feet:
@@ -2582,9 +2606,10 @@ def low_bent(K, w=3.2, h=3.18):
 
 @part
 def road_trestle(K, w=1.55, gap=2.0, tall=8.7, short=7.8):
-    """Trestle of the road rack: two frames of square tube, `gap` apart along x, posts at y = -w and w. Thick
-    posts on layered brown pads with a bolted step at mid height, slanting legs that meet between the frames, ties
-    near the ground, cross beams at the heights of the pipes, yellow bands, two signal lamps on a conduit."""
+    """Trestle of the road rack: two frames of square tube, `gap` apart along x, posts at y = -w and w.
+    Thick posts on layered brown pads with a bolted step at mid height, slanting legs that meet between the
+    frames, ties near the ground, cross beams at the heights of the pipes, yellow bands, two signal lamps on
+    a conduit."""
     beams = ((3.92, 0.3, 0.2), (4.7, 0.2, 0.16), (5.28, 0.24, 0.2), (7.48, 0.28, 0.2))
     step = 3.55
     plates = ((0.018, 0.6), (0.168, 0.56), (step - 0.019, 0.44), (step + 0.019, 0.44))
@@ -2646,8 +2671,9 @@ def road_trestle(K, w=1.55, gap=2.0, tall=8.7, short=7.8):
 
 @part
 def head_set(K, axis=5.4, m="tubing"):
-    """Thin pipes out of the lower half of a tank's north head (tip at y = 0, middle of the tank at z = axis, on
-    the ground at z = 0), down into a low black frame with four headers, hand valves and small drives."""
+    """Thin pipes out of the lower half of a tank's north head (tip at y = 0, middle of the tank at z =
+    axis, on the ground at z = 0), down into a low black frame with four headers, hand valves and small
+    drives."""
     end = 1.1
     for i in range(8):
         u = -1.75 + 0.5 * i
@@ -2683,8 +2709,9 @@ def head_set(K, axis=5.4, m="tubing"):
 
 @part
 def tank_end(K, low=0.88, lower=4.58, h=1.75):
-    """Two bare lines from the rack down to the foot of a storage tank with their valves, the frame round them and
-    a vent post. Origin on the slab under the tank's middle line, y = 0 at the lines' upright parts."""
+    """Two bare lines from the rack down to the foot of a storage tank with their valves, the frame round
+    them and a vent post. Origin on the slab under the tank's middle line, y = 0 at the lines' upright
+    parts."""
     for off, r in ((0.95, 0.11), (-0.85, 0.14)):
         K.mat("weathered")
         piped(K, [(off, 6.0, lower), (off, 0, lower), (off, 0, low), (off, 0.85, low)], r, 0.32, 20, 8)
@@ -2716,8 +2743,8 @@ def tank_end(K, low=0.88, lower=4.58, h=1.75):
 
 @part
 def tall_post(K, h=5.4, w=0.2, pad=False):
-    """Free post of square tube with foot plate, ribs, a bolted joint at mid height and a cap; pad = it stands on
-    pressed brown layers between two plates."""
+    """Free post of square tube with foot plate, ribs, a bolted joint at mid height and a cap; pad = it
+    stands on pressed brown layers between two plates."""
     z = 0.15 if pad else 0.0
     K.mat("black").beam((0, 0, z), (0, 0, h), w, w)
     rbox(K, (0, 0, h + 0.006), (w + 0.03, w + 0.03, 0.012), 0.002)
@@ -2763,8 +2790,8 @@ def splayed_post(K, h=4.0):
 
 @part
 def wall_post(K, h=1.2):
-    """Channel post bolted to the face of the yard wall (the plane y = 0, wall behind it): x along the wall, foot
-    at z = 0, with two brackets for pipes that run 0.17 m in front of the face."""
+    """Channel post bolted to the face of the yard wall (the plane y = 0, wall behind it): x along the wall,
+    foot at z = 0, with two brackets for pipes that run 0.17 m in front of the face."""
     K.mat("black")
     for s in (-1, 1):
         K.beam((s * 0.05, 0.04, 0.01), (s * 0.05, 0.04, h), 0.05, 0.08)
@@ -2782,8 +2809,8 @@ def wall_post(K, h=1.2):
 
 @part
 def bracket_post(K, h=2.7, low=2.2):
-    """Post between two pipes that run along x: the upper rests on its head 0.225 m in front of it (-y) at z = h,
-    the lower one 0.225 m behind it at z = low; U-bolts over both."""
+    """Post between two pipes that run along x: the upper rests on its head 0.225 m in front of it (-y) at z
+    = h, the lower one 0.225 m behind it at z = low; U-bolts over both."""
     K.mat("black").beam((0, 0, 0), (0, 0, h), 0.12, 0.12)
     rbox(K, (0, 0, 0.01), (0.3, 0.3, 0.02), 0.003)
     for z, s in ((h, -1), (low, 1)):
