@@ -891,3 +891,313 @@ def post_lines(K, length=2.6):
         rbox(K, (0, -0.112, z), (0.56, 0.008, 0.045), 0.002)
         for x in (-0.14, 0, 0.14):
             nut(K, (x, -0.116, z), -Y, 0.024, 0.4)
+
+
+# ---- tubes, hinge and rail of the catch arms
+
+
+@part
+def tongue_sleeve(K, tongues=4):
+    """Doubler welded round a tube of radius 0.36: half shells whose ends are cut into round tongues, with
+    the weld bead that follows them (ground-level photos of 2026). x = along the tube, middle at 0."""
+    R, t, n = 0.36, 0.012, 14 * tongues
+    v, f = [], []
+    edge = []
+    for i in range(n):
+        w = 2 * math.pi * i / n
+        c = math.cos(tongues * w)
+        e = 0.62 + 0.17 * math.copysign(abs(c) ** 0.45, c)
+        edge.append(e)
+        for x, r in ((-e, R - 0.004), (-e, R + t), (e, R + t), (e, R - 0.004)):
+            v.append((x, r * math.cos(w), r * math.sin(w)))
+    for i in range(n):
+        j = (i + 1) % n
+        f += [(4 * i + k, 4 * i + k + 1, 4 * j + k + 1, 4 * j + k) for k in range(3)]
+    K.mat("black").add(v, f)
+    for s in (-1, 1):  # bead: three-sided, along the cut edge
+        v, f = [], []
+        for i in range(n):
+            w = 2 * math.pi * i / n
+            q = V(0, math.cos(w), math.sin(w))
+            for x, r in (
+                (edge[i] - 0.012, R + t + 0.008),
+                (edge[i] + 0.016, R + t),
+                (edge[i] + 0.022, R - 0.003),
+            ):
+                v.append(X * x * s + q * r)
+        for i in range(n):
+            j = (i + 1) % n
+            f += [(3 * i + k, 3 * i + k + 1, 3 * j + k + 1, 3 * j + k) for k in range(2)]
+        K.add(v, f)
+    for y in (-1, 1):  # seams between the half shells
+        K.beam((-0.44, y * (R + t), 0), (0.44, y * (R + t), 0), 0.026, 0.014, up=Y)
+
+
+@part
+def ring_weld(K):
+    """Girth weld of a tube of radius 0.36."""
+    K.mat("black")
+    turn(K, [(-0.02, 0.358), (-0.008, 0.369), (0.008, 0.369), (0.02, 0.358)], n=28)
+
+
+@part
+def post_bearing(K):
+    """Bearing block round the hinge post (radius 0.45, axis z): split housing with bolted ears, seal rings,
+    bolted cover rings above and below, grease nipples with a common line."""
+    K.mat("black")
+    prof = [(-0.36, 0.44), (-0.36, 0.50), (-0.33, 0.52), (-0.29, 0.52), (-0.29, 0.66), (-0.28, 0.67)]
+    prof += [(-0.21, 0.67), (-0.21, 0.61), (-0.18, 0.60), (0.18, 0.60), (0.21, 0.61), (0.21, 0.67)]
+    turn(
+        K,
+        [*prof, (0.28, 0.67), (0.29, 0.66), (0.29, 0.52), (0.33, 0.52), (0.36, 0.5), (0.36, 0.44)],
+        d=Z,
+        n=36,
+    )
+    for s in (-1, 1):
+        for e in (-1, 1):
+            rbox(K, (s * 0.69, e * 0.045, 0), (0.22, 0.07, 0.38), 0.01)
+    for i in range(12):
+        w = 2 * math.pi * (i + 0.5) / 12
+        q = V(math.cos(w), math.sin(w), 0)
+        if abs(q[1]) > 0.3:
+            K.beam(q * 0.59 - Z * 0.2, q * 0.59 + Z * 0.2, 0.024, 0.11, up=q)
+    K.mat("rubber")
+    for s in (-1, 1):
+        turn(K, [(0.33, 0.47), (0.35, 0.485), (0.37, 0.47)], d=Z * s, n=28)
+    K.mat("zinc")
+    for s in (-1, 1):
+        screws(K, (0, 0, s * 0.29), Z * s, 0.59, 20, 0.05)
+        for z in (-0.12, 0, 0.12):
+            for e in (-1, 1):
+                nut(K, (s * 0.75, e * 0.08, z), Y * e, 0.05, 0.5)
+    K.mat("tubing")
+    ring = [(0.64 * math.cos(w), 0.64 * math.sin(w), 0.03) for w in np.linspace(0.5, 2.6, 13)]
+    bent(K, ring, 0.008, 0.02, 6, 1)
+    for w in (0.55, 1.05, 1.57, 2.1, 2.55):
+        q = V(math.cos(w), math.sin(w), 0)
+        turn(K, [(0.6, 0.016), (0.655, 0.016), (0.66, 0.01), (0.675, 0.01)], (0, 0, 0.03), q, 6)
+
+
+@part
+def root_plate(K):
+    """Hinge ear of an arm: plate with an eye on the post (radius 0.45, axis z) that spreads over the two root
+    tubes 42 degrees apart, its rim plate, hole and bolts. Middle plane at z = 0, x = halfway between the
+    tubes. The holes and bolts are a guess."""
+    w = math.radians(21)
+    eye, reach = 0.76, 2.7
+    q = np.linspace(w + 1.35, 2 * math.pi - w - 1.35, 15)
+    v = [(eye * math.cos(a), eye * math.sin(a)) for a in q]
+    e, u = V(math.cos(w), -math.sin(w), 0), V(math.sin(w), math.cos(w), 0)
+    far = [e * reach - u * 0.30, e * (reach + 0.12), e * reach + u * 0.3, e * (reach - 0.7) + u * 0.38]
+    v += [(p[0], p[1]) for p in far] + [(p[0], -p[1]) for p in far[::-1]]
+    K.mat("black").prism(v, -0.03, 0.03)
+    turn(K, [(-0.07, 0.66), (-0.06, 0.68), (0.06, 0.68), (0.07, 0.66)], d=Z, n=32)
+    K.mat("dark").tube((1.32, 0, -0.033), (1.32, 0, 0.033), 0.17, 20)
+    K.mat("black")
+    torus(K, (1.32, 0, 0), Z, 0.18, 0.04, 20, 6)
+    K.mat("zinc")
+    for s in (-1, 1):
+        screws(K, (0, 0, s * 0.07), Z * s, 0.575, 16, 0.05)
+        for i in range(5):
+            for k in (-1, 1):
+                p = V(1, 1, 0) * e * (1.45 + 0.27 * i) + u * 0.21 * k
+                p = V(p[0], p[1] * s, s * 0.03)
+                turn(K, [(0, 0.032), (0.026, 0.032), (0.03, 0.026)], p, Z * s, 6)
+                turn(K, [(0, 0.032), (0.026, 0.032), (0.03, 0.026)], V(p[0], -p[1], p[2]), Z * s, 6)
+
+
+@part
+def bogie(K):
+    """Pair of steel wheels of the carriage, one above the other, that run on a rail of the tower: rocker of
+    two plates with cut-outs, wheels with treads, axles with keeper plates, wiper brush. The rail is in the
+    plane x = 0.30 (wheels touch it), z = up, y = along the axles. The rocker is a guess."""
+    for z in (-0.36, 0.36):
+        K.mat("bareplate")
+        prof = [(-0.13, 0.12), (-0.13, 0.27), (-0.11, 0.30), (0.11, 0.30), (0.13, 0.27), (0.13, 0.12)]
+        turn(K, prof, (0, 0, z), Y, 28)
+        K.mat("black")
+        turn(K, [(-0.24, 0.085), (0.24, 0.085)], (0, 0, z), Y, 14)
+        for s in (-1, 1):
+            turn(K, [(0.135, 0.13), (0.15, 0.13)], (0, 0, z), Y * s, 18)
+        K.mat("zinc")
+        for s in (-1, 1):
+            rbox(K, (-0.06, s * 0.235, z), (0.05, 0.012, 0.2), 0.003)
+            for e in (-0.075, 0.075):
+                nut(K, (-0.06, s * 0.241, z + e), Y * s, 0.028, 0.3)
+    K.mat("black")
+    out = [(0.12, -0.56), (0.14, 0.56), (-0.14, 0.56), (-0.44, 0.2), (-0.44, -0.2), (-0.14, -0.56)]
+    for s in (-1, 1):
+        a, b = sorted((s * 0.165, s * 0.205))
+        n = len(out)
+        K.add(
+            [(x, y, z) for y in (a, b) for x, z in out],
+            [
+                *((i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)),
+                tuple(range(n)),
+                tuple(range(n, 2 * n)),
+            ],
+        )
+    K.tube((-0.32, -0.26, 0), (-0.32, 0.26, 0), 0.1, 18)
+    rbox(K, (-0.12, 0, 0), (0.1, 0.36, 0.1), 0.008)
+    K.mat("bareplate")
+    for s in (-1, 1):
+        turn(K, [(0.26, 0.075), (0.285, 0.075), (0.29, 0.065)], (-0.32, 0, 0), Y * s, 16)
+        K.mat("zinc")
+        screws(K, (-0.32, s * 0.29, 0), Y * s, 0.045, 4, 0.02)
+        K.mat("bareplate")
+    K.mat("rubber")
+    for s in (-1, 1):
+        rbox(K, (0.2, 0, s * 0.68), (0.16, 0.24, 0.05), 0.006)
+    K.mat("black")
+    for s in (-1, 1):
+        K.beam((0.13, 0.17, s * 0.68), (0.04, 0.17, s * 0.5), 0.05, 0.02)
+        K.beam((0.13, -0.17, s * 0.68), (0.04, -0.17, s * 0.5), 0.05, 0.02)
+        rbox(K, (0.13, 0, s * 0.68), (0.03, 0.38, 0.07), 0.004)
+
+
+@part
+def rail_unit(K):
+    """1.5 m of the rail a vehicle is caught on: box girder with stiffeners and round holes, bearing strip
+    with sunk screws on top, two rubber bumpers on the side of the vehicle (-y), bolted splice at x = 0.75.
+    Origin in its middle, x = along it, top at z = 0.485. Bumpers and holes are a guess."""
+    K.mat("black")
+    rbox(K, (0, 0, 0), (1.496, 0.34, 0.9), 0.004)
+    for z in (-0.455, 0.44):
+        rbox(K, (0, 0, z), (1.498, 0.48, 0.04), 0.005)
+    for s in (-1, 1):
+        for x in (-0.5, 0, 0.5):
+            rbox(K, (x, s * 0.2, -0.008), (0.022, 0.07, 0.86), 0.002)
+        for x in (-0.25, 0.25):
+            torus(K, (x, s * 0.17, -0.16), Y, 0.125, 0.014, 20, 6)
+        rbox(K, (0.75, s * 0.18, -0.02), (0.4, 0.024, 0.66), 0.003)
+        rbox(K, (0.75, s * 0.1, -0.485), (0.4, 0.17, 0.022), 0.003)
+    K.mat("dark")
+    for s in (-1, 1):
+        for x in (-0.25, 0.25):
+            K.tube((x, s * 0.168, -0.16), (x, s * 0.173, -0.16), 0.12, 20)
+    K.mat("zinc")
+    for s in (-1, 1):
+        for x in (0.6, 0.68, 0.82, 0.9):
+            for z in (-0.29, -0.17, -0.05, 0.07, 0.19):
+                turn(K, [(0, 0.026), (0.02, 0.026), (0.024, 0.02)], (x, s * 0.192, z), Y * s, 6)
+            turn(K, [(0, 0.026), (0.02, 0.026), (0.024, 0.02)], (x, s * 0.1, -0.496), -Z, 6)
+    K.mat("steelD")
+    rbox(K, (0, 0, 0.472), (1.494, 0.36, 0.026), 0.006)
+    K.mat("dark")
+    for i in range(6):
+        for s in (-1, 1):
+            K.tube((-0.625 + 0.25 * i, s * 0.14, 0.484), (-0.625 + 0.25 * i, s * 0.14, 0.4865), 0.018, 8)
+    for x in (-0.25, 0.25):
+        K.mat("bareplate")
+        rbox(K, (x, -0.21, 0.2), (0.42, 0.09, 0.2), 0.004)
+        K.mat("rubber")
+        rbox(K, (x, -0.29, 0.2), (0.38, 0.1, 0.15), 0.03)
+        K.mat("zinc")
+        corner_screws(K, (x, -0.255, 0.2), X * 0.195, Z * 0.085, -Y, 0.022)
+
+
+@part
+def rail_damper(K):
+    """Shock absorber between an arm's chord and the rail, x from pin to pin (1.2 m): barrel with gas bottle,
+    bright rod, rubber gaiter, eyes with pins along y. That the rail has such dampers is known, their form
+    and number are a guess."""
+    K.mat("steelD")
+    turn(K, [(0.1, 0.05), (0.1, 0.09), (0.12, 0.1), (0.17, 0.1), (0.17, 0.085), (0.66, 0.085)], n=22)
+    turn(K, [(0.66, 0.085), (0.66, 0.1), (0.72, 0.1), (0.73, 0.09), (0.73, 0.04)], n=22)
+    K.mat("tubing")
+    turn(K, [(0.73, 0.038), (1.12, 0.038)], n=16)
+    turn(K, [(0.2, 0.02), (0.21, 0.04), (0.23, 0.045), (0.56, 0.045), (0.59, 0.03)], (0, 0, -0.14), n=14)
+    K.mat("rubber")
+    prof = [(0.74 + 0.018 * i, 0.075 if i % 2 else 0.055) for i in range(16)]
+    turn(K, prof, n=16)
+    K.mat("black")
+    for x in (0.0, 1.2):
+        turn(K, [(-0.05, 0.075), (0.05, 0.075)], (x, 0, 0), Y, 18)
+        for s in (-1, 1):
+            rbox(K, (x, s * 0.075, 0), (0.17, 0.03, 0.19), 0.02)
+    K.tube((0.05, 0, 0), (0.12, 0, 0), 0.055, 14)
+    K.tube((1.03, 0, 0), (1.15, 0, 0), 0.05, 14)
+    for x in (0.28, 0.5):
+        rbox(K, (x, 0, -0.09), (0.035, 0.06, 0.07), 0.004)
+    K.mat("zinc")
+    for x in (0.0, 1.2):
+        for s in (-1, 1):
+            nut(K, (x, s * 0.09, 0), Y * s, 0.06, 0.4)
+    screws(K, (0.72, 0, 0), X, 0.075, 8, 0.016)
+
+
+@part
+def tip_ram(K, length=2.3):
+    """Cylinder on top of an arm's end that moves the end piece of the rail: barrel between square heads
+    held by eight tie rods, ports, two saddles, a hose loop. x from its back, z = up. The tie rods and what
+    it drives are a guess; its size and place are from aerial photos of December 2026."""
+    K.mat("black")
+    turn(K, [(0.12, 0.27), (length - 0.16, 0.27)], n=32)
+    turn(K, [(0.0, 0.2), (0.0, 0.33), (0.01, 0.34), (0.11, 0.34), (0.12, 0.33), (0.12, 0.27)], n=32)
+    a, b = length - 0.18, length
+    turn(K, [(a, 0.27), (a, 0.34), (a + 0.01, 0.35), (b - 0.01, 0.35), (b, 0.34), (b, 0.15)], n=32)
+    for x in (0.7, 1.5):
+        turn(K, [(x - 0.04, 0.27), (x - 0.04, 0.29), (x + 0.04, 0.29), (x + 0.04, 0.27)], n=32)
+        rbox(K, (x, 0, -0.36), (0.16, 0.5, 0.2), 0.01)
+    K.mat("steelD")
+    for i in range(8):
+        w = math.pi * (i + 0.5) / 4
+        q = V(0, math.cos(w), math.sin(w)) * 0.305
+        K.tube(q + X * 0.1, q + X * (length - 0.16), 0.014, 8)
+    K.mat("zinc")
+    screws(K, (0, 0, 0), -X, 0.305, 8, 0.05)
+    screws(K, (length, 0, 0), X, 0.305, 8, 0.05)
+    for x in (0.7, 1.5):
+        for y in (-0.21, 0.21):
+            nut(K, (x, y, -0.27), Z, 0.04, 0.5)
+    for x in (0.28, length - 0.34):
+        K.mat("castG")
+        rbox(K, (x, 0, 0.29), (0.12, 0.12, 0.08), 0.008)
+        K.mat("tubing")
+        line(K, [(x, 0, 0.33), (x, 0, 0.42), (x, 0.36, 0.42), (x, 0.36, -0.3)], 0.018, 0.07)
+    K.mat("label")
+    plate(K, (1.1, -0.2, 0.183), X * 0.12, V(0, 0.68, 0.73) * 0.05, V(0, -0.73, 0.68), 0.004)
+
+
+@part
+def tooth_fender(K, h=0.85, w=0.55):
+    """Black toothed rubber fender on the end of an arm, with its bolted frame. Its back is at x = 0."""
+    K.mat("black")
+    rbox(K, (0.02, 0, 0), (0.04, w, h), 0.004)
+    K.mat("rubber")
+    rbox(K, (0.075, 0, 0), (0.07, w - 0.12, h - 0.06), 0.01)
+    n = 8
+    for i in range(n):
+        z = (i - (n - 1) / 2) * (h - 0.08) / n
+        rbox(K, (0.14, 0, z), (0.08, w - 0.12, (h - 0.08) / n * 0.62), 0.02)
+    K.mat("zinc")
+    for i in range(5):
+        for s in (-1, 1):
+            nut(K, (0.04, s * (w / 2 - 0.03), (i - 2) * (h - 0.12) / 4), X, 0.032, 0.5)
+
+
+@part
+def conduit_drop(K, length=3.0):
+    """Three cable conduits along x that turn down at the end through elbow boxes with covers: clips on two
+    strut brackets, couplings. The surface they are fixed to is y = 0, they run at y = -0.07."""
+    for i in range(3):
+        z = 0.12 * i
+        K.mat("zinc")
+        K.tube((0, -0.07, z), (length - 0.12 * i, -0.07, z), 0.024, 10)
+        turn(K, [(-0.05, 0.03), (0.05, 0.03)], (length * 0.4 + 0.1 * i, -0.07, z), X, 10)
+        x = length - 0.12 * i
+        K.tube((x, -0.07, z - 0.05), (x, -0.07, -0.7), 0.024, 10)
+        turn(K, [(0, 0.034), (0.05, 0.034)], (x, -0.07, z - 0.12), -Z, 6)
+        turn(K, [(0, 0.034), (0.05, 0.034)], (x - 0.12, -0.07, z), -X, 6)
+        K.mat("steel")
+        rbox(K, (x - 0.02, -0.075, z), (0.16, 0.075, 0.075), 0.02)
+        rbox(K, (x, -0.07, z - 0.05), (0.075, 0.07, 0.1), 0.02)
+        K.mat("zinc")
+        for q in (-0.06, 0.03):
+            turn(K, [(0, 0.008), (0.006, 0.008)], (x + q, -0.1125, z), -Y, 6)
+    for x in (length * 0.15, length * 0.65):
+        K.mat("steelD")
+        rbox(K, (x, -0.02, 0.12), (0.045, 0.045, 0.42), 0.003)
+        K.mat("zinc")
+        for i in range(3):
+            torus(K, (x, -0.07, 0.12 * i), X, 0.028, 0.006, 10, 5, -90, 90)
