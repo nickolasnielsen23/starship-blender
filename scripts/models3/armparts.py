@@ -67,7 +67,14 @@ def skin(K, path, radius, n, woven=False):
             w = 2 * math.pi * k / n
             v.append(p + (a * math.cos(w) + b * math.sin(w)) * radius(i, k))
     for j in range(len(path) - 1):
-        f += [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for i in range(n)]
+        for i in range(n):
+            q = (j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i)
+            if not woven:
+                f.append(q)
+            elif (i + j) % 2:  # split along the raised corners: strands that cross both ways
+                f += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
+            else:
+                f += [(q[0], q[1], q[3]), (q[1], q[2], q[3])]
     tone = [float((i + k) % 2) for i in range(len(path)) for k in range(n)] if woven else None
     K.add(v, [*f, tuple(range(n - 1, -1, -1)), tuple((len(path) - 1) * n + i for i in range(n))], tone)
 
@@ -393,7 +400,7 @@ def coupling_head(K, c):
         plug(K, at(-0.06, y, z), x=(-1, 0, 0), m="label" if i % 2 else "red")
         K.mat("black")
         rbox(K, at(-0.045, y * 0.97, z), (0.03, 0.12, 0.1), 0.004)
-    parts.junction_box(K, at(-0.1, 0.0, 0.62), x=(0, 1, 0), z=(0, 0, 1), k=0.7)
+    parts.junction_box(K, at(-0.1, -0.125, 0.62), x=(0, 1, 0), z=(0, 0, 1), k=0.7)
     # small tubes along the back of the frame, clipped to the uprights
     K.mat("tubing")
     for i in range(5):
