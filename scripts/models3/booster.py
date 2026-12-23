@@ -16,8 +16,8 @@ from parts import bent, turn
 
 R, RING, DOME_R, DOME_H = bp.R, bp.RING, bp.DOME_R, bp.DOME_H
 ZT = 79.75  # upper edge of the hull; the rim of the hot stage is 2.98 above it
-# Lower edge of the hull: 2.85 m below the large port of the quick disconnect, which is as high as on the ground
-# side. To the rim it is 70.4 m, from the nozzles 73.7 m; published are 72.3 m, not said from where.
+# Lower edge of the hull: 2.85 m below the large port of the quick disconnect, which is as high as on the
+# ground side. To the rim it is 70.4 m, from the nozzles 73.7 m; published are 72.3 m, not said from where
 Z0 = 12.3
 SEAM = 15.4  # a ring seam; the others lie 1.83 m apart from here
 FIN_AZ = -64.2  # middle fin; the hull is symmetric about this axis. The 20 truss nodes line up with the fins
@@ -113,7 +113,21 @@ def build():
     for i in (0, 4, 8, 12, 16, 19, 22, 24, 27, 31, 35):
         put(bp.heavy_seam, FIN_AZ, SEAM + RING * i)
 
-    # belt between the tanks: 100 stringers, counted in the Booster 23 photo, two brown weld lines between them
+    for i, off in (
+        (1, 22),
+        (3, -38),
+        (6, 75),
+        (10, 128),
+        (14, -95),
+        (18, 35),
+        (26, 60),
+        (29, -30),
+        (32, 118),
+        (34, -52),
+    ):
+        put(bp.seam_chain, FIN_AZ + off, SEAM + RING * i)
+
+    # belt between the tanks: 100 stringers, counted in the Booster 23 photo, two brown weld lines behind
     tower = FIN_AZ + 180  # azimuth of the pipes on the tower side
     for i in range(100):
         if abs((i * 3.6 - tower + 180) % 360 - 180) > 2.6:
@@ -190,9 +204,9 @@ def build():
     )
     for i in range(-39, -18, 4):
         put(bp.pipe_clamp, 3.6 * i + 1.8, 57.0)
-    for i in range(9):  # flat cable cover beside the pipe on the tower side, only on the upper rings
+    for i in range(8):  # flat cable cover beside the pipe on the tower side, only on the upper rings
         put(bp.raceway, tower - 6, SEAM + RING * (24 + i), w=0.22, length=RING)
-    put(bp.raceway_end, tower - 6, SEAM + RING * 33, w=0.22)
+    put(bp.long_cover, tower - 6, SEAM + RING * 33 - 2.9)
     bp.raceway_end(K, (0, 0, SEAM + RING * 24), x=AZ(tower - 6), z=(0, 0, -1), w=0.22)
     put(bp.slim_vessel, tower + 7.5, 52.6)
 
@@ -231,6 +245,12 @@ def build():
     for i in range(20):
         for part in (bp.truss_bay, bp.dome_gore, bp.edge_marks):
             put(part, FIN_AZ + 18 * i, ZT)
+    for i, box in ((-1, 0), (-2, 1), (4, 0), (-9, 0)):
+        put(bp.fork_cover, FIN_AZ + 18 * i, ZT, box=box)
+    for off in (9, 189):
+        put(bp.rim_lug, FIN_AZ + off, ZT + bp.RIM[1])
+    for off in (-12, 150):
+        put(bp.rim_tube, FIN_AZ + off, ZT + bp.RIM[1])
     for az in (FIN_AZ + 90, 81):  # small boxes on the rim
         bp.rim_box(K, AZ(az) * 4.44 + up * (ZT + bp.RIM[1]), x=AZ(az))
     return K.done()
