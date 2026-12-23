@@ -215,6 +215,11 @@ def tint(gain, amount, colour):
     return [g * (1.0 - amount * (1.0 - k)) for g, k in zip(gain, colour)]
 
 
+def sand(o, P, px):
+    """Grain of the skin, seen from up to three metres"""
+    return o.close(0.004, lambda: [o.noise(P, (0.0065,) * 3).a * (1.0 - o.smooth(0.0015, 0.004, px))])[0]
+
+
 def slab(o, P, N, px, c):
     """Broomed slab: joints with chipped edges, pours of different tone, hairline cracks, water, oil and rust,
     tyre marks where vehicles turn, scorch at the flame trench."""
@@ -292,19 +297,19 @@ def slab(o, P, N, px, c):
 
     def fine():
         """Broom strokes, sand grain, pores; stones where the flame took the skin off"""
-        fade = 1.0 - o.smooth(0.0025, 0.009, px)
-        dot, sand = o.noise(P, (0.024,) * 3), o.noise(P, (0.0065,) * 3)
+        fade = 1.0 - o.smooth(0.0025, 0.0075, px)
+        dot, skin = o.noise(P, (0.024,) * 3), sand(o, P, px)
         broom = o.noise((u, v, z), (0.006, 0.7, 0.7))
         worn = o.smooth(-0.2, 0.9, mid.b + 0.8 * burnt)
         pore = (1.0 - o.smooth(0.10, 0.24, dot.dots)) * o.smooth(-0.1, 0.8, dot.a + 0.6 * mid.c)
         stone = (1.0 - o.smooth(0.22, 0.42, dot.dots)) * worn
         shade = (
-            0.05 * broom.a * (1.0 - worn) + 0.055 * sand.a + 0.05 * dot.b - 0.30 * pore + 0.10 * stone * dot.a
+            0.05 * broom.a * (1.0 - worn) + 0.055 * skin + 0.05 * dot.b - 0.30 * pore + 0.10 * stone * dot.a
         )
-        height = 0.0005 * broom.a * (1.0 - worn) + 0.00025 * sand.a - 0.0016 * pore + 0.0007 * stone
+        height = 0.0005 * broom.a * (1.0 - worn) + 0.00025 * skin - 0.0016 * pore + 0.0007 * stone
         return shade * fade * up, height * fade * up
 
-    shade, height = o.close(0.009, fine)
+    shade, height = o.close(0.0075, fine)
     gain = gain * (1.0 + shade)
     out = tint([gain] * 3, burnt * 0.5, (0.62, 0.50, 0.42))
     dust = o.smooth(-0.5, 0.7, wide.b + 0.5 * big.c + 0.15 * mid.b) * up  # beige sand trodden into it
@@ -329,29 +334,31 @@ def wall(o, P, N, px, c):
     big, mid = o.noise(P, (3.4,) * 3), o.noise(P, (0.62,) * 3)
     run = o.noise((x, y, z), (0.42, 0.42, 5.0))
     k, row = o.floor(u / pu), o.floor(v / pv)
-    streaks = o.noise((x, y, z), (0.10, 0.10, 1.6))
+    thin = o.close(
+        0.08, lambda: [k * (1.0 - o.smooth(0.03, 0.08, px)) for k in o.noise(P, (0.10, 0.10, 1.6)).abc]
+    )
     pour = o.hash(o.floor(k / 7.0) + 3.0, 19.0)
     gain = 1.05 - 0.10 * pour + (0.07 * o.hash(k + 9.0, row + 4.0) - 0.035) * side
     gain = gain * (1.0 + 0.05 * big.a + 0.05 * mid.a + 0.035 * mid.c)
 
     # skin left by the form boards: darker strips with sharp upright edges, ragged where they end
     strip = o.hash(o.floor(2.0 * u / pu) + 51.0, row + 8.0)
-    skin = o.smooth(0.50, 0.62, 0.85 * strip + 0.24 * run.c + 0.14 * mid.a + 0.06 * streaks.b) * side
+    skin = o.smooth(0.50, 0.62, 0.85 * strip + 0.24 * run.c + 0.14 * mid.a + 0.06 * thin[1]) * side
     gain = gain * (1.04 - 0.19 * skin)
 
     # mottled dark stains and short, irregular rain runs, strongest under the top
     below = top - z
     damp = o.smooth(0.0, 0.9, 0.8 * big.b + 0.45 * mid.b)
     under = 1.0 - 0.55 * o.smooth(0.3, 4.0, below + 1.2 * big.c)
-    rain = o.smooth(0.1, 0.9, 0.75 * run.a + 0.4 * streaks.a + 0.3 * mid.b) * under
-    pale = o.smooth(0.1, 0.9, 0.65 * run.b + 0.5 * streaks.b) * under
-    gain = gain * (1.0 - 0.17 * damp) * (1.0 + side * (0.05 * streaks.c - 0.26 * rain + 0.15 * pale))
+    rain = o.smooth(0.1, 0.9, 0.75 * run.a + 0.4 * thin[0] + 0.3 * mid.b) * under
+    pale = o.smooth(0.1, 0.9, 0.65 * run.b + 0.5 * thin[1]) * under
+    gain = gain * (1.0 - 0.17 * damp) * (1.0 + side * (0.05 * thin[2] - 0.26 * rain + 0.15 * pale))
 
     # here and there a form was rubbed over with fresh mortar, up to about the height of a man
     mend = o.hash(k + 61.0, 23.0)
     reach = foot + 1.3 + 2.2 * o.fract(mend * 83.0) + 0.05 * mid.a
     mend = o.smooth(0.90, 0.905, mend) * (1.0 - o.smooth(-0.03, 0.03, z - reach)) * side
-    mend = mend * (1.0 - o.smooth(0.42, 0.45, o.abs(o.fract(u / pu) - 0.5) + 0.02 * streaks.a))
+    mend = mend * (1.0 - o.smooth(0.42, 0.45, o.abs(o.fract(u / pu) - 0.5) + 0.02 * thin[0]))
     gain = gain * (1.0 - 0.13 * mend)
 
     # joints between the forms: a dark line with a pale lip
@@ -375,12 +382,12 @@ def wall(o, P, N, px, c):
     tail = o.line(o.abs(du + 0.02 * mid.a), 0.013, wu) * o.smooth(0.0, 0.03, 0.0 - dv)
     tail = tail * (1.0 - o.smooth(0.05, 0.55, 0.0 - dv)) * seen
     smear = (
-        (1.0 - o.smooth(0.05, 0.17, r + 0.05 * mid.b + 0.04 * streaks.a)) * o.smooth(0.66, 0.67, kind) * seen
+        (1.0 - o.smooth(0.05, 0.17, r + 0.05 * mid.b + 0.04 * thin[0])) * o.smooth(0.66, 0.67, kind) * seen
     )
     gain = (
         gain * (1.0 - hole * (0.72 - 0.60 * plug)) * (1.0 + ring * (0.16 * plug - 0.12)) * (1.0 - 0.15 * tail)
     )
-    soaked = 1.0 - o.smooth(0.05, 0.19, o.length(du, 0.6 * dv + 0.03) + 0.05 * mid.b + 0.03 * streaks.a)
+    soaked = 1.0 - o.smooth(0.05, 0.19, o.length(du, 0.6 * dv + 0.03) + 0.05 * mid.b + 0.03 * thin[0])
     soaked = soaked * (1.0 - plug) * holes * side
     gain = gain * (1.0 + 0.16 * smear) * (1.0 - 0.20 * soaked)
 
@@ -399,19 +406,18 @@ def wall(o, P, N, px, c):
 
     def fine():
         """Bug holes of two sizes, sand grain, honeycombing"""
-        fade = 1.0 - o.smooth(0.003, 0.012, px)
-        dot, sand = o.noise(P, (0.075,) * 3), o.noise(P, (0.0065,) * 3)
-        small = o.noise(P, (0.021,) * 3)
+        fade = 1.0 - o.smooth(0.003, 0.009, px)
+        dot, small, grit = o.noise(P, (0.075,) * 3), o.noise(P, (0.021,) * 3), sand(o, P, px)
         many = o.smooth(-0.1, 0.9, mid.c + 0.3 * big.a)
         bug = (1.0 - o.smooth(0.04, 0.115, dot.dots + 0.05 * dot.a)) * o.smooth(-0.5, 0.1, dot.b + 0.4 * many)
         pore = (1.0 - o.smooth(0.07, 0.19, small.dots)) * o.smooth(0.0, 0.7, small.a + 0.9 * many - 0.35)
         nest = (1.0 - o.smooth(0.0, 0.35, z - foot)) * o.smooth(0.25, 0.6, mid.b + 0.3 * run.c)
         comb = o.smooth(0.25, 0.6, small.dots) * nest * side
-        shade = 0.04 * sand.a + 0.05 * small.b + 0.03 * dot.c - 0.46 * bug - 0.30 * pore - 0.32 * comb
-        height = 0.00016 * sand.a - 0.004 * bug - 0.0014 * pore - 0.004 * comb
+        shade = 0.04 * grit + 0.05 * small.b + 0.03 * dot.c - 0.46 * bug - 0.30 * pore - 0.32 * comb
+        height = 0.00016 * grit - 0.004 * bug - 0.0014 * pore - 0.004 * comb
         return shade * fade, height * fade
 
-    shade, height = o.close(0.012, fine)
+    shade, height = o.close(0.009, fine)
     gain = gain * (1.0 + shade)
     out = tint([gain] * 3, damp * 0.6, (1.0, 0.985, 0.95))
     out = tint(out, skin * 0.8, (1.0, 0.985, 0.94))
