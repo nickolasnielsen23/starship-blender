@@ -14,14 +14,12 @@ both sides agree within 0.3 m, heights are less sure, about 0.4 m. Ground photos
 shapes of the rack's end, the risers, the heat exchanger and the yard wall. What is a guess is marked as such
 at the function."""
 
-import math
-
 import numpy as np
 
 import parts
 import pumpparts
 import steelwork
-from kit import COL, Kit, V, unit
+from kit import Kit, V, unit
 from rackfield import (
     ARMS,
     AXIS,
@@ -297,24 +295,11 @@ def precast(K):
 # ---- wide tanks, low rack and risers -------------------------------------------------------------
 
 
-def wide_fittings(K):
-    """What stands beside the two wide tanks, and the fittings of the small one. The tanks: tankparts.py."""
-    # free-standing vent between the two
+def yard_vent(K):
+    """Free-standing vent between the two wide tanks, which are drawn by tankparts.py."""
     K.mat("steel").tube((268.35, 27.7, SLAB), (268.35, 27.7, 9.9), 0.13, 16)
     K.lathe((268.35, 27.7, 9.85), (268.35, 27.7, 10.2), [(0, 0.13), (0.2, 0.21), (0.8, 0.21), (1, 0.13)], 16)
     K.mat("black").cbox((268.35, 27.7, SLAB + 0.03), (0.6, 0.6, 0.06))
-    # small tank: straps, lugs, relief valve and pad
-    x, z, r = 281.9, 2.3, 1.62
-    K.mat("steelD")
-    for y in (23.8, 14.6):
-        K.lathe((x, y - 0.05, z), (x, y + 0.05, z), [(0, r + 0.02), (1, r + 0.02)], 32, False)
-        for e in (-1, 1):
-            p = V(x + e * 0.85, y, z + 1.4)
-            K.mat("white").beam(p, p + V(e * 0.22, 0, 0.34), 0.3, 0.04, up=(0, 1, 0))
-            K.mat("steelD")
-    K.mat("steel").tube((x, 22.6, z + r - 0.1), (x, 22.6, z + r + 0.16), 0.17, 18)
-    K.tube((x, 22.6, z + r + 0.16), (x, 22.6, z + r + 0.22), 0.24, 18)
-    K.bolts((x, 22.6, z + r + 0.19), (0, 0, 1), 0.2, 8, 0.05, 0.05)
 
 
 def low_rack(K):
@@ -879,7 +864,7 @@ def build():
     K.frame((*SOUTH, LIFT), YAW)  # the raised yard
     loading_yard(K)
     precast(K)
-    wide_fittings(K)
+    yard_vent(K)
     low_rack(K)
     risers(K)
     rack_end(K)

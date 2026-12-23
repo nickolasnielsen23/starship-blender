@@ -17,7 +17,6 @@ from parts import (
     Y,
     Z,
     bent,
-    cable,
     corner_screws,
     line,
     part,

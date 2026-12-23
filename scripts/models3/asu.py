@@ -14,6 +14,7 @@ import math
 
 import numpy as np
 
+import tankparts
 from kit import Kit, V, unit
 
 PAD = 0.9  # top of the walled pad; guess: just above the highest lidar point inside the wall
@@ -926,17 +927,7 @@ def liquid_tank(K):
     """White upright tank in front of the column, with its feet, gooseneck and valves."""
     K.frame((506.7, 309.2, PAD), COLD)
     r, top = 1.47, 10.7
-    K.mat("white").lathe(
-        (0, 0, 0.9), (0, 0, top),
-        [(0, 0.4), (0.02, 1.0), (0.05, r), (0.955, r), (0.975, r * 0.93), (0.99, r * 0.7), (1, 0.05)], 40,
-    )  # fmt: skip
-    for z in (3.2, 6.3, 9.4):
-        K.lathe((0, 0, z), (0, 0, z + 0.05), [(0, r + 0.012), (1, r + 0.012)], 40)
-    for a in (45, 135, 225, 315):
-        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-        K.mat("white").beam((c * 1.28, s * 1.28, 0.04), (c * 1.28, s * 1.28, 2.0), 0.2)
-        K.cbox((c * 1.28, s * 1.28, 0.03), (0.45, 0.45, 0.06))
-        K.cbox((c * (r - 0.05), s * (r - 0.05), top - 0.4), (0.16, 0.16, 0.4))
+    tankparts.plant_tank(K)
     K.mat("steel").pipe(
         [(r + 0.2, 0.2, 1.2), (r + 0.2, 0.2, 11.6), (r + 0.55, 0.2, 11.6), (r + 0.55, 0.2, 11.2)], 0.05, 14, 3
     )

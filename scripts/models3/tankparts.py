@@ -41,17 +41,23 @@ COL.update(
         "tkBeige": (0.86, 0.79, 0.70),
         "tkLinen": (0.83, 0.74, 0.63),
         "tkRun": (0.70, 0.61, 0.50),  # dirt that has run down from a fitting
+        "tkSoot": (0.70, 0.69, 0.66),  # thin grey lines that rain leaves on the paint
         "tkRust": (0.47, 0.27, 0.15),
+        "tkTag": (0.09, 0.43, 0.30),  # tags on the valves
+        "tkTan": (0.66, 0.49, 0.25),  # name strips
         "tkBare": (0.56, 0.52, 0.46),  # dull stainless of the nozzles and expansion joints
         "tkFoam": (0.72, 0.50, 0.22),  # cut end of pipe insulation
         "brass": (0.62, 0.47, 0.20),
     }
 )
-PAINT = materials.surf(0.42, 3.5, (0.03, 0.035, 0.05), 0.08, streak=0.12, part=(0.24, 0.0))
+PAINT = materials.surf(0.54, 3.5, (0.03, 0.035, 0.05), 0.08, streak=0.12, part=(0.24, 0.0))
 materials.SURF.update(
     {
-        **{name: PAINT for name in ("tkWhite", "tkIvory", "tkBeige", "tkLinen")},
+        **dict.fromkeys(("tkWhite", "tkIvory", "tkBeige", "tkLinen"), PAINT),
         "tkRun": materials.surf(0.75, 0.5, (0.10, 0.11, 0.12), 0.08, part=(0.38, 0.0)),
+        "tkSoot": materials.surf(0.75, 0.5, (0.10, 0.10, 0.10), 0.08, part=(0.24, 0.0)),
+        "tkTan": materials.surf(0.55, 0.6, (0.06, 0.06, 0.06), 0.06),
+        "tkTag": materials.surf(0.45, 0.6, (0.03, 0.03, 0.03), 0.05),
         "tkRust": materials.surf(0.85, 0.3, (0.25, 0.20, 0.15), 0.08, part=(0.25, 0.0)),
         "tkBare": materials.surf(
             0.44, 1.2, (0.10, 0.10, 0.10), 0.12, metal=0.45, streak=0.12, part=(0.08, 0.03)
@@ -147,7 +153,10 @@ class Shell:
             for i in range(n)
         ]
         f += [tuple(range(n)), tuple((m - 1) * n + i for i in range(n))]
-        K.add(v, f, np.clip(tone(Q, A), 0, 1).ravel().tolist())
+        T = tone(Q, A)
+        near = np.clip(r / (0.6 * s.r), 0, 1)[:, None]  # calmer where the flats of a head meet
+        T = T.mean(1, keepdims=True) * (1 - near) + T * near
+        K.add(v, f, np.clip(T, 0, 1).ravel().tolist())
 
     def rings(s, a, b, seams, extra=2, seed=0):
         """Places along the cylinder from a to b where the plate needs vertices."""
@@ -240,20 +249,25 @@ class Shell:
             e = spread * ((i + 0.5) / count * 2 - 1) + rg.uniform(-0.02, 0.02)
             long, half = length * rg.uniform(0.35, 1.0), width * rg.uniform(0.5, 1.2)
             v = []
-            for u in (0, 0.15, 0.5, 0.8, 1.0):
+            steps = [0, 0.15, 0.5, 0.8, 1.0]
+            if not self.upright:  # a point at every edge between two flats, or the line cuts into the shell
+                flat = 2 * math.pi / self.n
+                a = abs(math.remainder(w, 2 * math.pi))
+                edges = np.arange(math.ceil(a / flat), math.floor((a + long / self.r) / flat) + 1) * flat - a
+                steps = sorted({0.0, 1.0, *(u for u in (edges * self.r / long).tolist() if 0.03 < u < 0.97)})
+            for u in steps:
                 b = half * (1 - u) ** 0.6 + 0.0015
                 x = e + 0.008 * math.sin(5 * u + i)
                 for side in (-b, b):
                     if self.upright:
                         v.append(self.at(q - long * u, w + (x + side) / self.r, 0.0025))
                     else:
-                        v.append(
-                            self.at(q + x + side, w + math.copysign(long * u / self.r, math.sin(w)), 0.0025)
-                        )
+                        turned = w + math.copysign(long * u / self.r, math.remainder(w, 2 * math.pi) or 1)
+                        v.append(self.at(q + x + side, turned, 0.0025))
             K.add(
                 v,
-                [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(4)],
-                [0.15, 0.15, 0.3, 0.3, 0.5, 0.5, 0.75, 0.75, 1, 1],
+                [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(len(steps) - 1)],
+                [0.36 + 0.64 * u for u in steps for _ in (0, 1)],
             )
 
 
@@ -309,7 +323,7 @@ def grime(seed, base=0.6, strong=0.45):
         column = rg.random(Q.shape[0])[:, None] ** 2.4
         start = rg.uniform(0.12, 0.45, Q.shape[0])[:, None]
         fleck = rg.uniform(-0.05, 0.05, Q.shape)
-        return base + fleck - 0.16 * down**2 - strong * column * np.clip((down - start) / 0.35, 0, 1)
+        return base + fleck - 0.26 * down**2 - strong * column * np.clip((down - start) / 0.35, 0, 1)
 
     return tone
 
@@ -455,10 +469,14 @@ def tk_trunnion(K, m="tkWhite", R=0.2):
 
 
 @part
-def tk_burst(K, m="tkIvory"):
-    """Lift plate of the vacuum space: square pad, collar, round cover held by three clips, yellow label, wire."""
+def tk_burst(K, m="tkIvory", pad=1):
+    """Lift plate of the vacuum space: square pad, collar, round cover held by three clips, yellow label, wire.
+    pad = 0: with a round base instead, for heads."""
     K.mat(m)
-    rbox(K, (0, 0, 0.0), (0.98, 0.98, 0.05), 0.012)
+    if pad:
+        rbox(K, (0, 0, -0.03), (0.98, 0.98, 0.11), 0.012)
+    else:
+        turn(K, [(-0.12, 0.52), (0.020, 0.52), (0.026, 0.51), (0.026, 0.39)], d=Z, n=44)
     turn(K, [(0.02, 0.40), (0.035, 0.375), (0.13, 0.37)], d=Z, n=40)
     turn(
         K,
@@ -484,6 +502,124 @@ def tk_burst(K, m="tkIvory"):
 
 
 @part
+def tk_dome(K, m="tkIvory"):
+    """Domed cover of 1.5 m on the crown of a wide tank: ring on a pad, dished lid with bolts and two lugs."""
+    K.mat(m)
+    turn(K, [(-0.25, 0.90), (0.0, 0.90), (0.014, 0.89), (0.018, 0.74)], d=Z, n=48)
+    turn(K, [(-0.10, 0.70), (0.10, 0.70), (0.10, 0.79), (0.135, 0.79), (0.14, 0.70)], d=Z, n=48)
+    lid = [
+        (0.145, 0.70),
+        (0.145, 0.78),
+        (0.15, 0.79),
+        (0.18, 0.79),
+        (0.186, 0.78),
+        (0.19, 0.70),
+        (0.25, 0.60),
+    ]
+    turn(K, [*lid, (0.31, 0.45), (0.345, 0.28), (0.36, 0.05)], d=Z, n=48)
+    torus(K, (0, 0, 0.189), Z, 0.695, 0.008, 48, 6)
+    K.mat("zinc")
+    studs(K, (0, 0, 0.142), Z, 0.745, 28, 0.045, 0.034)
+    K.mat(m)
+    for e in (-1, 1):
+        rib(
+            K,
+            [
+                (e * 0.30, -0.06, 0.32),
+                (e * 0.30, 0.06, 0.32),
+                (e * 0.30, 0.03, 0.44),
+                (e * 0.30, -0.03, 0.44),
+            ],
+            0.02,
+            X,
+        )
+    turn(K, [(0.35, 0.06), (0.42, 0.06), (0.425, 0.05)], d=Z, n=16)
+    K.mat("tubing")
+    turn(K, [(0.42, 0.03), (0.44, 0.045), (0.47, 0.045), (0.48, 0.03)], d=Z, n=6)
+
+
+@part
+def tk_spigot(K, m="tkWhite"):
+    """Closed nozzle in a head: thin round pad, thick bare sleeve of 0.36 m, rounded reducer, neck, welding-neck
+    flange and a blind cover with twelve studs. z = outwards, x = up; 0.75 m long; a little rust at its root."""
+    K.mat(m)
+    turn(K, [(-0.10, 0.31), (0.010, 0.31), (0.014, 0.30), (0.014, 0.18)], d=Z, n=36)
+    torus(K, (0, 0, 0.014), Z, 0.184, 0.010, 36, 6)
+    K.mat("tkBare")
+    body = [
+        (0.0, 0.18),
+        (0.27, 0.18),
+        (0.31, 0.176),
+        (0.345, 0.160),
+        (0.37, 0.135),
+        (0.385, 0.105),
+        (0.40, 0.092),
+    ]
+    turn(K, [*body, (0.54, 0.09)], d=Z, n=32)
+    for z, q in ((0.262, 0.180), (0.408, 0.091), (0.53, 0.090)):
+        torus(K, (0, 0, z), Z, q, 0.006, 32, 6)
+    turn(
+        K,
+        [
+            (0.53, 0.09),
+            (0.575, 0.115),
+            (0.60, 0.120),
+            (0.60, 0.200),
+            (0.604, 0.205),
+            (0.640, 0.205),
+            (0.644, 0.200),
+        ],
+        d=Z,
+        n=36,
+    )
+    turn(K, [(0.644, 0.150), (0.652, 0.150)], d=Z, n=32)
+    K.mat("tubing")
+    turn(K, [(0.652, 0.200), (0.656, 0.205), (0.692, 0.205), (0.696, 0.200), (0.696, 0.002)], d=Z, n=36)
+    for q in (0.05, 0.09, 0.13):  # marks of the lathe
+        torus(K, (0, 0, 0.6955), Z, q, 0.0012, 32, 4)
+    K.mat("zinc")
+    studs(K, (0, 0, 0.648), Z, 0.172, 12, 0.052, 0.030)
+    K.mat("tkRust")
+    torus(K, (0, 0, 0.018), Z, 0.186, 0.005, 14, 5, 130, 230)
+
+
+@part
+def tk_hole(K, R=0.3):
+    """Opening in the skirt of an upright tank: collar with a weld, dark inside. z = outwards."""
+    K.mat("tkWhite")
+    turn(K, [(-0.10, R + 0.03), (0.07, R + 0.03), (0.075, R + 0.025), (0.075, R), (0.012, R)], d=Z, n=36)
+    torus(K, (0, 0, 0.012), Z, R + 0.035, 0.010, 36, 6)
+    K.mat("dark")
+    turn(K, [(0.030, R + 0.004), (0.031, 0.01)], d=Z, n=32)
+
+
+@part
+def tk_sign(K):
+    """Square yellow sign with a black frame and a cross, stuck on a shell. z = outwards."""
+    K.mat("yellow")
+    rbox(K, (0, 0, 0), (0.26, 0.26, 0.004), 0.001)
+    K.mat("black")
+    for e in (-1, 1):
+        plate(K, (0, e * 0.115, 0.003), X * 0.12, Y * 0.006, Z, 0.001)
+        plate(K, (e * 0.115, 0, 0.003), X * 0.006, Y * 0.12, Z, 0.001)
+    plate(K, (0, 0.01, 0.003), X * 0.014, Y * 0.07, Z, 0.001)
+    plate(K, (0, 0.03, 0.0032), X * 0.045, Y * 0.013, Z, 0.001)
+
+
+@part
+def tk_tape(K):
+    """Triangle of three pieces of red and white tape, a mark left on the paint. z = outwards, x = up."""
+    c = [V(0.17, 0, 0.003), V(-0.10, -0.15, 0.003), V(-0.10, 0.15, 0.003)]
+    for i in range(3):
+        a, b = c[i], c[(i + 1) % 3]
+        d = (b - a) / 2
+        t = unit(np.cross(Z, d))
+        for name, q in (("red", 0.5), ("label", 1.5)):
+            K.mat(name)
+            plate(K, a + d * q + Z * 0.0004 * i, d / 2, t * 0.022, Z, 0.001)
+
+
+@part
 def tk_step(K, m="black"):
     """Clip on an upright shell: welded stud plate and a short dark channel across, with its two bolts."""
     K.mat("tkWhite")
@@ -494,6 +630,23 @@ def tk_step(K, m="black"):
     K.mat("zinc")
     for y in (-0.09, 0.09):
         nut(K, (0.007, y, 0.045), X, 0.022, 0.4)
+
+
+@part
+def tk_tab(K, m="tkWhite"):
+    """Two flat tabs with round ends and a hole, standing out from an upright shell side by side."""
+    K.mat(m)
+    for y in (-0.05, 0.05):
+        out = [(-0.05, -0.01), (0.05, -0.01), (0.05, 0.16)]
+        out += [
+            (0.05 * math.cos(a), 0.17 + 0.05 * math.sin(a)) for a in np.linspace(0.3, math.pi - 0.3, 7)
+        ] + [(-0.05, 0.16)]
+        rib(K, [(u, y, h) for u, h in out], 0.012, Y)
+        for e in (-1, 1):
+            bead(K, [(u, y + e * 0.007, 0.001) for u in (-0.05, 0.05)], [(0, e, 1)] * 2, 0.006, 0.008)
+            K.mat("dark")
+            turn(K, [(0, 0.014), (0.0012, 0.014)], (0, y + e * 0.006, 0.17), Y * e, 12)
+            K.mat(m)
 
 
 @part
@@ -510,6 +663,55 @@ def tk_studpair(K, m="tkWhite"):
         )
         K.mat("zinc")
         nut(K, (0, y, 0.076), Z, 0.034, 0.3)
+
+
+@part
+def tk_sockets(K, m="tkWhite"):
+    """Oval plate on a head with four tube sockets under black caps, one with a fitting. x = up."""
+    K.mat(m)
+    v = [
+        (0.0 + 0.15 * math.sin(a), 0.14 * (1 if math.cos(a) > 0 else -1) + 0.15 * math.cos(a))
+        for a in np.linspace(0.0, 2 * math.pi, 28, False)
+    ]
+    K.add(
+        [(x, y, z) for z in (-0.04, 0.012) for x, y in v],
+        [
+            tuple(range(28)),
+            tuple(range(28, 56)),
+            *((i, (i + 1) % 28, 28 + (i + 1) % 28, 28 + i) for i in range(28)),
+        ],
+    )
+    bead(K, [(x * 1.02, y * 1.02, 0.0) for x, y in v], [Z] * 28, 0.008, closed=True)
+    for x, y in ((0.06, 0.13), (0.06, -0.02), (-0.045, 0.06), (-0.045, -0.12)):
+        K.mat("tubing")
+        turn(K, [(0.0, 0.026), (0.03, 0.026), (0.034, 0.02), (0.07, 0.02)], (x, y, 0.01), Z, 14)
+        K.mat("rubber")
+        turn(K, [(0.05, 0.03), (0.054, 0.034), (0.10, 0.034), (0.106, 0.028)], (x, y, 0.01), Z, 16)
+    fitting(K, (-0.045, -0.12, 0.07), -Y, 0.012)
+    K.mat("tubing").tube((-0.045, -0.12, 0.07), (-0.045, -0.24, 0.07), 0.012, 10)
+
+
+@part
+def tk_padeye(K, m="tkWhite"):
+    """Small eye on a round pad: triangular plate with a hole, for slinging pipes under the belly."""
+    K.mat(m)
+    turn(K, [(-0.03, 0.15), (0.010, 0.15), (0.014, 0.145)], d=Z, n=24)
+    out = [(-0.075, 0.012), (0.075, 0.012), (0.045, 0.10), (0.025, 0.125), (-0.025, 0.125), (-0.045, 0.10)]
+    rib(K, [(u, 0, h) for u, h in out], 0.02, Y)
+    for e in (-1, 1):
+        bead(K, [(u, e * 0.012, 0.013) for u in (-0.075, 0, 0.075)], [(0, e, 1)] * 3, 0.006, 0.008)
+        K.mat("tkRust")
+        turn(K, [(0, 0.024), (0.0012, 0.024)], (0, e * 0.01, 0.085), Y * e, 14)
+        K.mat(m)
+
+
+@part
+def tk_padpair(K, m="tkWhite", gap=0.5):
+    """Two square feet with round corners, side by side on an upright shell, for a ladder or a pipe bracket."""
+    K.mat(m)
+    for y in (-gap / 2, gap / 2):
+        rbox(K, (0, y, 0.0), (0.34, 0.30, 0.03), 0.01)
+        rbox(K, (0, y, 0.045), (0.27, 0.23, 0.08), 0.025)
 
 
 @part
@@ -695,6 +897,14 @@ def tk_blind(K, R=0.25, m="tkBare", bolts=12, pad="tkWhite"):
     )
     k = R / 0.25
     inside(K, parts.blind, (0, 0, 0.2 + 0.158 * k), x=Z, z=X, k=k, m=m, bolts=bolts)
+    K.mat("tkRust")
+    rg = np.random.default_rng(2)
+    for i in range(bolts):
+        a = 2 * math.pi * (i + 0.5) / bolts
+        c = V(math.cos(a), math.sin(a), 0) * 0.33 * k
+        long = rg.uniform(0.02, 0.09) * k
+        if c[0] > -0.2 * k:
+            plate(K, c - X * (0.03 * k + long) + Z * (0.2 + 0.2 * k), X * long, Y * 0.006 * k, Z, 0.001)
 
 
 @part
@@ -919,6 +1129,30 @@ def tk_cabinet(K, m="tkWhite"):
                 0.03,
                 up=(0, y, 1),
             )
+    for y in (-0.36, 0.36):  # pressed panels on the back, each with a cross fold and vents
+        rbox(K, (-d - 0.008, y, 1.40), (0.012, 0.62, 1.10), 0.006)
+        rbox(K, (-d - 0.015, y, 1.40), (0.010, 0.52, 1.00), 0.005)
+        for i in range(6):
+            K.beam(
+                (-d - 0.024, y - 0.16, 1.68 + 0.035 * i),
+                (-d - 0.024, y + 0.16, 1.68 + 0.035 * i),
+                0.020,
+                0.012,
+                up=(-1, 0, 1),
+            )
+        for e in (-1, 1):
+            K.beam(
+                (-d - 0.021, y - 0.2, 1.22 - 0.22 * e),
+                (-d - 0.021, y + 0.2, 1.22 + 0.22 * e),
+                0.010,
+                0.006,
+                up=(1, 0, 0),
+            )
+    K.mat("zinc")
+    for y in (-0.655, -0.02, 0.02, 0.655):
+        for z in np.linspace(z0 + 0.1, z1 - 0.1, 7):
+            turn(K, [(0, 0.011), (0.004, 0.010), (0.007, 0.005)], (-d - 0.014, y, z), -X, 8)
+    K.mat(m)
     rbox(K, (0, 0, z0), (2 * d, 2 * w, 0.014), 0.002)
     K.hexa([(-d - 0.05, -w - 0.05, z1 + 0.02), (d + 0.10, -w - 0.05, z1 - 0.03), (d + 0.10, w + 0.05, z1 - 0.03), (-d - 0.05, w + 0.05, z1 + 0.02)]
            + [(-d - 0.05, -w - 0.05, z1 + 0.034), (d + 0.10, -w - 0.05, z1 - 0.016), (d + 0.10, w + 0.05, z1 - 0.016), (-d - 0.05, w + 0.05, z1 + 0.034)])  # fmt: skip
@@ -1309,6 +1543,34 @@ def head_ring(K, head, tip, e, q, n=64, h=0.005):
     bead(K, [p for p, _ in c], [n for _, n in c], h, 0.014, closed=True)
 
 
+def head_runs(K, head, tip, e, count, seed, m="tkSoot", below=()):
+    """Thin lines that rain has drawn down a head, most of them from its upper edge, or from below fittings
+    at the points (y, z)."""
+    rg = np.random.default_rng(seed)
+    r = head[-1][1]
+    K.mat(m)
+    for i in range(count):
+        y = rg.uniform(-0.85, 0.85) * r
+        edge = math.sqrt((0.93 * r) ** 2 - y * y)
+        z = edge if rg.random() < 0.55 else rg.uniform(-0.6, 0.9) * edge
+        if below:
+            y, z = below[i % len(below)] + rg.normal(0, 0.06, 2) * (1, 0.2)
+            edge = math.sqrt(max((0.96 * r) ** 2 - y * y, 0.1))
+        long = max(min(rg.uniform(0.15, 0.9) * r, z + edge), 0.1)
+        half = rg.uniform(0.002, 0.006) * (3 if below else 1)
+        steps = [0.0]
+        while steps[-1] < 1:
+            bend = math.hypot(y, z - long * steps[-1]) > 0.76 * r
+            steps.append(min(steps[-1] + (0.035 if bend else 0.14) / long, 1.0))
+        n = len(steps) - 1
+        v = []
+        for u in steps:
+            c, o = on_head(head, tip, e, y + 0.010 * math.sin(4 * u + i), z - long * u)
+            v += [c + o * 0.004 + Y * k * (half * (1 - u) ** 0.5 + 0.001) for k in (-1, 1)]
+        f = [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(n)]
+        K.add(v, f, [0.42 + 0.58 * u for u in steps for _ in (0, 1)])
+
+
 def lying(K, m, r, L, head, seams, tone, n=64, dents=(), dimples=(), extra=1, seed=1, weld=0.006):
     """Shell of a lying tank from x = -L to 0 with its weld seams. seams = how many courses. Returns it."""
     deep = head[-1][0]
@@ -1329,6 +1591,24 @@ def lying(K, m, r, L, head, seams, tone, n=64, dents=(), dimples=(), extra=1, se
 
 
 LONG = 48.9
+STUBS = (  # valves on the north head of a banded tank: x east of its middle, height, scale
+    *((0.17, 5.75, 0.8), (-0.21, 5.75, 1.0)),
+    *((1.86, 4.71, 1.1), (0.57, 4.71, 0.9), (-1.0, 4.71, 0.8), (-1.64, 4.71, 0.9), (-2.2, 4.75, 0.7)),
+    *((1.21, 3.4, 0.9), (0.62, 3.24, 0.7), (-0.26, 3.4, 1.3), (-1.04, 3.3, 0.8), (-1.55, 3.35, 0.8)),
+)
+SPARE = (
+    (-0.75, -1.35, 0.85),
+    (0.0, -1.0, 0.85),
+    (0.75, -1.35, 0.85),
+)  # closed nozzles, north head: y, z, scale
+GROUP = (
+    (0.45, -0.85, 1.0),
+    (1.1, -0.7, 0.9),
+    (0.3, -1.5, 1.0),
+    (1.0, -1.35, 1.0),
+    (1.75, -0.45, 0.6),
+    (-0.45, -1.2, 0.7),
+)  # south
 LONG_HEAD = dished(3.05, 5.9, 0.62)
 
 
@@ -1343,7 +1623,7 @@ def tk_long(K, m="tkWhite", pipes=1):
         LONG,
         LONG_HEAD,
         19,
-        grime(5, 0.62, 0.5),
+        grime(5, 0.62, 0.5) if pipes else grime(6, 0.46, 0.62),
         dents=((-8.3, 1.25, 0.6, 0.02), (-29.0, -1.1, 0.8, 0.025), (-41.5, 1.7, 0.5, 0.018)),
     )
     for tip, e in ((0, 1), (-LONG, -1)):
@@ -1364,10 +1644,16 @@ def tk_long(K, m="tkWhite", pipes=1):
             p, _ = on_head(LONG_HEAD, 0, 1, u, z)
             turn(K, [(-0.12, 0.16), (0.035, 0.16), (0.045, 0.15), (0.045, 0.085), (0.075, 0.064)], p, X, 24)
     rg = np.random.default_rng(8)
-    K.mat("tkRun")
     for i in range(46):  # thin dirt lines from the shoulder down the flank
         w = rg.uniform(0.5, 1.2) * rg.choice((-1, 1))
-        s.runs(K, rg.uniform(-LONG + 2, -2), w, 0.0, rg.uniform(1.5, 4.0), 1, i, width=0.009)
+        s.runs(K, rg.uniform(-LONG + 2, -2), w, 0.0, rg.uniform(1.5, 4.0), 1, i, "tkSoot", 0.008)
+    head_runs(K, LONG_HEAD, 0, 1, 60, 1)
+    if not pipes:
+        head_runs(K, LONG_HEAD, 0, 1, 42, 7, "tkRun", [(-u, h - 5.4 - 0.19 * k) for u, h, k in STUBS])
+    head_runs(K, LONG_HEAD, -LONG, -1, 45, 2)
+    head_runs(K, LONG_HEAD, -LONG, -1, 26, 9, "tkRun", [(y, h - 0.31 * k) for y, h, k in GROUP])
+    if pipes:
+        head_runs(K, LONG_HEAD, 0, 1, 14, 4, "tkRun", [(y, h - 0.31 * k) for y, h, k in SPARE])
 
 
 @part
@@ -1396,7 +1682,7 @@ def tk_pads(K, m="tkWhite"):
     K.mat("tubing")
     K.tube(p - n * 0.03, p + n * 0.1, 0.02, 12)
     bent(K, [p + n * 0.22, p + n * 0.36, p + n * 0.36 - Z * 0.5], 0.016, 0.06, 10)
-    p, n = on_head(LONG_HEAD, 0, 1, 0, -0.95)
+    p, n = on_head(LONG_HEAD, 0, 1, -1.35, -0.2)
     inside(K, tk_nameplate, p, np.cross(Z, n), n, 1.3, m=m)
 
 
@@ -1425,16 +1711,18 @@ def tk_band(K, m="tkBeige", seed=0):
     dirt = 0.42 - 0.30 * np.clip(np.cos(w), 0, 1) ** 2 + rg.uniform(-0.12, 0.12, n)
     K.mat(m).add(v, f, np.clip(np.tile(dirt, k), 0, 1).tolist())
     K.mat("tkRust")
-    for e in (-0.088, -0.045, 0, 0.045, 0.088):  # rust flakes on the outside, thinning out down the sides
+    for e in (-0.075, -0.025, 0.025, 0.075):  # rust flakes on the outside, thinning out down the sides
         a = -1.25
         while a < 1.25:
-            long = rg.uniform(0.02, 0.2) * (1.4 - abs(a))
-            if rg.random() < 0.95 - 0.62 * abs(a):
-                half = rg.uniform(0.012, 0.026)
-                t = np.linspace(a, a + long, max(2, round(long / 0.09) + 1))
+            long = rg.uniform(0.04, 0.35) * (1.4 - abs(a))
+            if rg.random() < 1.08 - 0.7 * abs(a):
+                half = rg.uniform(0.018, 0.036)
+                flat = 2 * math.pi / n
+                mid = np.arange(math.ceil(a / flat + 0.05), math.floor((a + long) / flat - 0.05) + 1) * flat
+                t = np.array([a, *mid, a + long])
                 edge = half * rg.uniform(0.35, 1.0, (2, len(t)))
                 p = [
-                    (e + s * edge[(s + 1) // 2][i], (r + 0.1175) * math.sin(q), (r + 0.1175) * math.cos(q))
+                    (e + s * edge[(s + 1) // 2][i], (r + 0.118) * math.sin(q), (r + 0.118) * math.cos(q))
                     for i, q in enumerate(t)
                     for s in (-1, 1)
                 ]
@@ -1487,27 +1775,115 @@ def tk_crate(K):
 
 
 @part
-def tk_stub(K, L=0.45):
-    """Cut-off pipe in a head: weld collar, tube of radius 0.07, small gate valve body, screwed cap. x = outwards."""
-    K.mat("tkBeige")
-    turn(K, [(-0.2, 0.17), (0.03, 0.17), (0.04, 0.16), (0.04, 0.09), (0.06, 0.07)], n=24)
+def tk_stub(K, foot=0.0):
+    """Nozzle low in the head of a cold tank with its long-stemmed valve: rusty weld collar, sleeve, bare pipe, round
+    valve body with bolted bonnet, stem housing of 0.55 m, spoked wheel, cover of polished steel with eight bolts,
+    white flat bar from the head to the stem, green tag. x = outwards, z = up; foot = how far the head stands
+    forward or back 0.74 m above the nozzle."""
     K.mat("tkBare")
-    turn(K, [(0.0, 0.07), (L, 0.07)], n=20)
-    k = 0.6
-    inside(K, parts.gate_valve, (L + 0.12, 0, 0), k=k, wheel="tkRust")
+    turn(K, [(-0.2, 0.135), (0.05, 0.135), (0.09, 0.128), (0.12, 0.10), (0.13, 0.062), (0.24, 0.060)], n=28)
+    K.mat("tkRust")
+    torus(K, (0.012, 0, 0), X, 0.140, 0.012, 28, 6)
+    turn(K, [(0.045, 0.137), (0.050, 0.1375), (0.055, 0.136)], n=28)
     K.mat("tkBare")
+    c = 0.33  # middle of the body
     turn(
         K,
         [
-            (L + 0.235, 0.06),
-            (L + 0.3, 0.06),
-            (L + 0.31, 0.105),
-            (L + 0.34, 0.11),
-            (L + 0.38, 0.105),
-            (L + 0.385, 0.03),
+            (c - 0.11, 0.062),
+            (c - 0.10, 0.075),
+            (c - 0.06, 0.102),
+            (c, 0.112),
+            (c + 0.06, 0.102),
+            (c + 0.10, 0.078),
+            (c + 0.13, 0.070),
+            (c + 0.17, 0.070),
         ],
-        n=24,
+        n=28,
     )
+    for x in (0.135, c - 0.105, c + 0.12):
+        torus(K, (x, 0, 0), X, 0.068, 0.007, 24, 6)
+    turn(K, [(0.07, 0.075), (0.12, 0.072), (0.135, 0.092), (0.15, 0.092)], (c, 0, 0), Z, 24)
+    K.mat("tubing")
+    turn(
+        K,
+        [(c + 0.165, 0.10), (c + 0.170, 0.145), (c + 0.196, 0.145), (c + 0.200, 0.140), (c + 0.200, 0.002)],
+        n=36,
+    )
+    for q in (0.03, 0.06, 0.09):
+        torus(K, (c + 0.1995, 0, 0), X, q, 0.0012, 28, 4)
+    turn(K, [(0.151, 0.094), (0.176, 0.094), (0.179, 0.088), (0.179, 0.03)], (c, 0, 0), Z, 24)
+    K.mat("zinc")
+    screws(K, (c + 0.200, 0, 0), X, 0.112, 8, 0.030)
+    screws(K, (c, 0, 0.178), Z, 0.074, 8, 0.020)
+    K.mat("tkBare")
+    turn(K, [(0.176, 0.040), (0.19, 0.030), (0.62, 0.030), (0.625, 0.034), (0.65, 0.034)], (c, 0, 0), Z, 18)
+    K.mat("tkTag")
+    turn(K, [(0.30, 0.0308), (0.30, 0.0315), (0.335, 0.0315), (0.335, 0.0308)], (c, 0, 0), Z, 18)
+    K.mat("black")
+    turn(K, [(0.65, 0.036), (0.655, 0.040), (0.695, 0.040), (0.70, 0.02)], (c, 0, 0), Z, 6)
+    K.mat("tubing")
+    K.tube((c, 0, 0.69), (c, 0, 0.80), 0.012, 10)
+    K.mat("zinc")
+    torus(K, (c, 0, 0.785), Z, 0.135, 0.013, 32, 8)
+    turn(K, [(0.745, 0.022), (0.75, 0.028), (0.785, 0.026), (0.79, 0.016)], (c, 0, 0), Z, 14)
+    for i in range(3):
+        o = V(math.cos(2.094 * i + 0.4), math.sin(2.094 * i + 0.4), 0)
+        K.beam(V(c, 0, 0.762) + o * 0.02, V(c, 0, 0.783) + o * 0.128, 0.020, 0.010, up=Z)
+    nut(K, (c, 0, 0.792), Z, 0.026, 0.6)
+    # white flat bar from the head to a clamp on the stem housing
+    K.mat("tkWhite")
+    K.beam((foot - 0.02, 0.045, 0.74), (c + 0.01, 0.045, 0.50), 0.006, 0.05, up=(0, 1, 0))
+    rbox(K, (foot - 0.015, 0.045, 0.75), (0.07, 0.12, 0.12), 0.004)
+    K.mat("zinc")
+    torus(K, (c, 0, 0.50), Z, 0.034, 0.006, 18, 5)
+    nut(K, (c - 0.01, 0.050, 0.50), Y, 0.020, 0.6)
+    K.mat("tkTag")  # tag on a wire, name strip on the head
+    a = V(c + 0.05, -0.125, 0.70)
+    K.beam(a, a + V(0.02, -0.03, -0.09), 0.055, 0.002, up=(1, 0, 0))
+    parts.cable(K, (c + 0.045, -0.128, 0.785), a, 0.004, 0.0018, 5, 5)
+
+
+@part
+def tk_strip(K):
+    """Tan name strip stuck on a head, with marks instead of letters. z = outwards, x = up."""
+    K.mat("tkTan")
+    rbox(K, (0, 0, 0.0), (0.055, 0.42, 0.010), 0.001)
+    K.mat("rubber")
+    for i, w in enumerate((0.05, 0.075, 0.035, 0.06, 0.05)):
+        plate(K, (0, 0.15 - 0.075 * i, 0.006), Y * w * 0.4, X * 0.013, Z, 0.001)
+
+
+@part
+def tk_upvent(K):
+    """Open vent pipe on a head: small welded pad with rusty edges, short pipe, bend upwards. z = outwards, x = up."""
+    K.mat("tkWhite")
+    rbox(K, (0, 0, 0), (0.15, 0.15, 0.03), 0.010)
+    K.mat("tkRust")
+    for y, long in ((-0.06, 0.34), (-0.045, 0.2), (0.055, 0.12)):
+        plate(K, (-0.075 - long / 2, y, 0.004), Y * 0.006, X * long / 2, Z, 0.002)
+    K.beam((-0.076, -0.07, 0.012), (-0.076, 0.06, 0.012), 0.008, 0.006)
+    K.mat("tkBare")
+    bent(K, [(0, 0, 0), (0, 0, 0.12), (0.30, 0, 0.12)], 0.030, 0.085, 16)
+    torus(K, (0, 0, 0.018), Z, 0.032, 0.006, 18, 6)
+    turn(K, [(0.285, 0.031), (0.30, 0.031), (0.30, 0.026), (0.24, 0.026)], (0, 0, 0.12), X, 18)
+    K.mat("dark")
+    turn(K, [(0, 0.026), (0.001, 0.026)], (0.245, 0, 0.12), X, 14)
+
+
+@part
+def tk_strap(K):
+    """Bent strap on a head with one bolt, rust from both of its feet. z = outwards, x = up."""
+    K.mat("steelD")
+    w = [(-0.17, 0.0), (-0.13, 0.0), (-0.10, 0.055), (0.10, 0.055), (0.13, 0.0), (0.17, 0.0)]
+    for (a, h), (b, q) in zip(w, w[1:]):
+        K.beam((0, a, h + 0.004), (0, b, q + 0.004), 0.085, 0.007, up=(0, 0, 1))
+    K.mat("tubing")
+    nut(K, (0, -0.02, 0.063), Z, 0.036, 0.8)
+    K.mat("tkRust")
+    for y in (-0.165, -0.14, 0.142, 0.16):
+        long = 0.2 + 0.25 * abs(math.sin(40 * y))
+        plate(K, (-0.04 - long / 2, y, 0.004), Y * 0.006, X * long / 2, Z, 0.002)
 
 
 def long_tank(K, x, n, z, m="tkWhite", rings=False, ends=True):
@@ -1526,82 +1902,92 @@ def long_tank(K, x, n, z, m="tkWhite", rings=False, ends=True):
                 tk_band(K, (4.2 + 2.68 * i - LONG, 0, 0), m=m, seed=i % 3)
             for q in (-9.57, -3.46, 1.81, 9.86, 16.75, 22.09, 28.07):
                 tk_crate(K, (q - n, 0, r - 0.01))
-            for u, h in ((-1.6, 3.2), (-0.9, 3.8), (0, 3.1), (0.5, 4.4), (1.2, 3.5), (1.8, 3.9)):
+            for u, h, k in STUBS:
                 p, _ = on_head(LONG_HEAD, 0, 1, -u, h - z)
-                tk_stub(K, p, L=0.45)
+                far = depth(LONG_HEAD, math.hypot(u, h - z)) - depth(
+                    LONG_HEAD, math.hypot(u, h - z + 0.74 * k)
+                )
+                tk_stub(K, p, k=k, foot=round(far / k * 20) / 20)
+                p, o = on_head(LONG_HEAD, 0, 1, -u - 0.12, h - z + 0.95 * k)
+                tk_strip(K, p, (0, 0, 1), o)
+            for y, h in ((-1.3, 1.35), (1.1, 1.6), (0.35, 1.9)):
+                p, o = on_head(LONG_HEAD, 0, 1, y, h)
+                tk_upvent(K, p, (0, 0, 1), o)
+            for y, h in ((-0.9, 1.75), (1.55, 0.75)):
+                p, o = on_head(LONG_HEAD, 0, 1, y, h)
+                tk_strap(K, p, (0, 0, 1), o)
+            p, o = on_head(LONG_HEAD, 0, 1, -0.22, -1.62)
+            t = unit(np.cross(Z, o))
+            tk_diamond(K, p + o * 0.012, unit(t + 0.3 * np.cross(o, t)), o, 1.1)
         else:
             tk_caps(K, (0, 0, 0), m=m)
             tk_pads(K, (0, 0, 0), m=m)
+            for y, h, k in SPARE:
+                p, o = on_head(LONG_HEAD, 0, 1, y, h)
+                tk_spigot(K, p, (0, 0, 1), o, k, m=m)
+            p, o = on_head(LONG_HEAD, 0, 1, 0.1, 0.05)
+            tk_sockets(K, p, (0, 0, 1), o, m=m)
             tk_trunnion(K, **s.spot(-24.2, 0.0), m=m, k=0.7)
         tk_caps(K, (-LONG, 0, 0), (-1, 0, 0), m=m)
-        tk_vacuum(K, **s.spot(-30.0, 1.75), m=m)
+        for y, h, k in GROUP:
+            p, o = on_head(LONG_HEAD, -LONG, -1, y, h)  # group of closed nozzles low on the south head
+            tk_spigot(K, p, (0, 0, 1), o, k, m=m)
         if ends:
-            tk_group(K, (-LONG + 5.2, 0, -z), (-1, 0, 0))
+            for y, h in ((-1.2, -0.75), (-0.9, -1.75)):
+                p, o = on_head(LONG_HEAD, -LONG, -1, y, h)
+                tk_tape(K, p, (0, 0, 1), o)
+        tk_vacuum(K, **s.spot(-30.0, 1.75), m=m)
+        for q in (-5.5, -14.5, -20.5, -28.0, -33.5, -43.0):  # small eyes under the belly
+            for e in (-1, 1):
+                tk_padeye(K, **s.spot(q, e * 2.35), m=m)
+        if ends:
+            with local(K, (-LONG + 5.2, 0, -z), (-1, 0, 0)):
+                controls(K)
 
 
 @part
-def tk_group(K):
-    """Controls of a long tank, on the ground under its south end (its middle line 5.4 m up): the cabinet, main
-    pipes from the belly, relief tree, hose connection. x points out, away from the tank's middle."""
-    inside(K, tk_cabinet, (0, 0, 0))
-    r, z = 3.05, 5.4
-    s = Shell(r, 64)
-    for y, x in ((-0.36, -0.62), (0.1, -0.62)):  # the two mains, up into the belly
-        top = z - math.sqrt(r * r - y * y)
-        spool(K, [(x, y, 0.45), (x - 0.55, y, 0.45), (x - 0.55, y, top + 0.05)], 0.034, "tkBare", 0.12, 16)
+def tk_mains(K, r=3.05, high=5.4, y1=3.45):
+    """Pipes between the belly of a tank (radius r, middle line at height high) and its controls on the ground: two
+    mains to the cabinet, the relief line to a post at y = y1, the line to the hose connection."""
+
+    def outlet(x, y, q):
+        """Collar where a pipe of radius q leaves the belly; returns its height."""
+        top = high - math.sqrt(r * r - y * y)
+        w = q * 2.8
         K.mat("tkWhite")
-        turn(
-            K,
-            [(-0.05, 0.12), (0.03, 0.12), (0.036, 0.11), (0.036, 0.06), (0.06, 0.036)],
-            (x - 0.55, y, top + 0.005),
-            -Z,
-            24,
-        )
-        inside(K, parts.gate_valve, (x - 0.55, y, 1.25), (0, 0, 1), (-1, 0, 0), 0.34)
-    # relief line: out of the belly, over to a post, tree on top of it beside the tank's flank
-    y0 = 1.25
-    top = z - math.sqrt(r * r - y0 * y0)
-    spool(
-        K,
-        [(-1.0, y0, top + 0.05), (-1.0, y0, 1.75), (-1.0, 3.45, 1.75), (-1.0, 3.45, 2.3)],
-        0.05,
-        "tkBare",
-        0.15,
-        18,
-    )
-    K.mat("tkWhite")
-    turn(
-        K,
-        [(-0.12, 0.15), (0.04, 0.15), (0.046, 0.14), (0.046, 0.075), (0.07, 0.052)],
-        (-1.0, y0, top + 0.02),
-        -Z,
-        24,
-    )
-    inside(K, tk_relief, (-1.0, 3.45, 2.3), (1, 0, 0), k=1.0)
-    K.mat("tkBare")
-    turn(K, [(-0.026, 0.06), (-0.022, 0.095), (-0.003, 0.095), (0, 0.06)], (-1.0, 3.45, 2.3), Z, 24)
-    K.mat("steelD")
-    for y in (2.2, 3.2):
+        prof = [(-0.12, w), (0.04, w), (0.046, w - 0.01), (0.046, q * 1.6), (0.07, q + 0.003)]
+        turn(K, prof, (x, y, top + 0.02), -Z, 24)
+        return top + 0.05
+
+    for y in (-0.36, 0.1):
+        up = outlet(-1.17, y, 0.034)
+        spool(K, [(-0.62, y, 0.45), (-1.17, y, 0.45), (-1.17, y, up)], 0.034, "tkBare", 0.12, 16)
+    y0 = min(1.25, 0.6 * r)
+    up = outlet(-1.0, y0, 0.05)
+    spool(K, [(-1.0, y0, up), (-1.0, y0, 1.75), (-1.0, y1, 1.75), (-1.0, y1, 2.3)], 0.05, "tkBare", 0.15, 18)
+    turn(K, [(-0.026, 0.06), (-0.022, 0.095), (-0.003, 0.095), (0, 0.06)], (-1.0, y1, 2.3), Z, 24)
+    for y in (y0 + 0.4 * (y1 - y0), y1 - 0.25) if y1 > 2.5 else (y1 - 0.26,):
+        K.mat("steelD")
         rbox(K, (-1.0, y, 0.84), (0.09, 0.09, 1.66), 0.006)
         rbox(K, (-1.0, y, 0.008), (0.24, 0.24, 0.016), 0.003)
         K.mat("zinc")
         corner_screws(K, (-1.0, y, 0.016), X * 0.09, Y * 0.09, Z, 0.024)
         torus(K, (-1.0, y, 1.75), Y, 0.056, 0.007, 20, 6)
-        K.mat("steelD")
-    # hose connection on the other side
-    y0 = -1.3
-    top = z - math.sqrt(r * r - y0 * y0)
-    spool(K, [(-1.0, y0, top + 0.05), (-1.0, y0, 0.75), (-0.75, y0, 0.75)], 0.05, "tkBare", 0.15, 18)
-    K.mat("tkWhite")
-    turn(
-        K,
-        [(-0.12, 0.15), (0.04, 0.15), (0.046, 0.14), (0.046, 0.075), (0.07, 0.052)],
-        (-1.0, y0, top + 0.02),
-        -Z,
-        24,
-    )
-    inside(K, tk_fill, (-0.75, y0, 0.75))
-    inside(K, tk_earth, (-0.25, 0.75, 0), (0, 1, 0), h=0.62)
+    y0 = -min(1.3, 0.62 * r)
+    up = outlet(-1.0, y0, 0.05)
+    spool(K, [(-1.0, y0, up), (-1.0, y0, 0.75), (-0.75, y0, 0.75)], 0.05, "tkBare", 0.15, 18)
+
+
+def controls(K, r=3.05, z=5.4, y1=3.45):
+    """Controls of a lying tank on the ground under its end: cabinet, mains, relief tree, hose connection. The
+    frame's origin lies on the ground below the axis, x points out from under the tank."""
+    tk_cabinet(K, (0, 0, 0))
+    tk_mains(K, (0, 0, 0), r=r, high=z, y1=y1)
+    for y in (-0.36, 0.1):
+        parts.gate_valve(K, (-1.17, y, 1.25), (0, 0, 1), (-1, 0, 0), 0.34)
+    tk_relief(K, (-1.0, y1, 2.3))
+    tk_fill(K, (-0.75, -min(1.3, 0.62 * r), 0.75))
+    tk_earth(K, (-0.25, 0.75, 0), (0, 1, 0), h=0.62)
 
 
 WIDE = 32.1
@@ -1655,20 +2041,28 @@ def tk_wide(K, m="tkIvory"):
             rg.uniform(0.8, 2.4),
             1,
             i,
-            width=0.007,
+            "tkSoot",
+            0.007,
         )
+    head_runs(K, WIDE_HEAD, 0, 1, 26, 3)
+    head_runs(K, WIDE_HEAD, -WIDE, -1, 26, 4)
 
 
 @part
 def tk_wsaddle(K, m="tkIvory", tall=1):
     """Saddle of a wide tank (radius 3.9) and its black frame. Origin on the tank's axis, x along it; the ground
     is at z = -7.2. tall = 1: with the high face plates and their round ends; 0: only the part under the belly."""
-    r, base, side = 3.9, -4.62, 4.24
+    r, base, side = 3.9, -4.62, 4.24 if tall else 3.05
     s = Shell(r, 72)
     K.mat(m)
     top = 74 if tall else 42
     rows = [(a * r, -0.55, 0.55) for a in np.radians(np.linspace(-top - 9, top + 9, 31))]
-    s.wrap(K, 0, math.pi, [(rows[0][0] - 0.1, -0.45, 0.45), *rows, (rows[-1][0] + 0.1, -0.45, 0.45)], 0.014)
+    ends = [(0.0, 0.55), (0.30 if tall else 0.02, 0.55), (0.42, 0.53), (0.50, 0.47), (0.54, 0.40)]
+    if not tall:
+        ends = [(0.05, 0.53), (0.12, 0.47), (0.15, 0.40)]
+    low, high = rows[0][0], rows[-1][0]
+    rows = [(low - d, -h, h) for d, h in reversed(ends)] + rows[1:-1] + [(high + d, -h, h) for d, h in ends]
+    s.wrap(K, 0, math.pi, rows, 0.014)
     a = np.radians(np.linspace(-top, top, 37))
     v, f = [], []
     for w in a:  # web: from the shell out to the box formed by the base and the face plates
@@ -1685,7 +2079,9 @@ def tk_wsaddle(K, m="tkIvory", tall=1):
         ]
     f += [(0, 1, 3, 2), (len(v) - 4, len(v) - 3, len(v) - 1, len(v) - 2)]
     K.add(v, f)
-    for w in np.radians((-36, -26, -16, -6, 6, 16, 26, 36)):  # ribs that fan out from the shell
+    for w in np.radians(
+        (-36, -26, -16, -6, 6, 16, 26, 36) if tall else (-24, -12, 0, 12, 24)
+    ):  # ribs that fan out from the shell
         u, h = math.sin(w), -math.cos(w)
         far = (base + 0.02) / h
         for e in (-1, 1):
@@ -1748,7 +2144,18 @@ def tk_wsaddle(K, m="tkIvory", tall=1):
             )
             torus(K, (0, e * (side + 0.014), -2.75), Y, 0.175, 0.010, 24, 6)
             bead(K, [(x, e * (side + 0.014), -1.75) for x in (-0.44, 0, 0.44)], [(0, e, 0)] * 3, 0.006)
-    wide = side + 0.12 if tall else 3.4
+    else:
+        z = -math.sqrt(r * r - 2.62**2)
+        for e in (-1, 1):
+            rbox(K, (0, e * side, (base - 3.36) / 2), (0.92, 0.028, -3.36 - base), 0.004)
+            top = [
+                (-0.46, e * side, -3.37),
+                (0.46, e * side, -3.37),
+                (0.46, e * 2.62, z),
+                (-0.46, e * 2.62, z),
+            ]
+            rib(K, top, 0.022, (0, e * (z + 3.37), side - 2.62))
+    wide = side + 0.12
     rbox(K, (0, 0, base + 0.005), (1.06, 2 * wide, 0.03), 0.004)
     # black frame: beam, four legs, braces
     K.mat("black")
@@ -1855,6 +2262,7 @@ def wide_tank(K, x, n, z, side, pipe=True):
         tk_hatch(K, (20.0 - n, 0, 3.9), m=m)
         tk_vent(K, (21.55 - n, 0, 0), (-side, 0, 0))
         tk_blind(K, **s.spot(8.5 - n, 0.0), k=0.8, pad=m)
+        tk_dome(K, **s.spot(23.85 - n, 0.0), m=m)
         tk_port(K, **s.spot(9.6 - n, 0.12), m=m)
         for q in (13.1 - n, 27.7 - n):
             for e in (-1, 1):
@@ -1864,13 +2272,1121 @@ def wide_tank(K, x, n, z, side, pipe=True):
         for tip, e in ((-WIDE, -1), (0, 1)):
             p, q = on_head(WIDE_HEAD, tip, e, 0.3, 2.4)
             tk_blind(K, p, (0, 0, 1), q, 0.5, pad=m)
-            p, q = on_head(WIDE_HEAD, tip, e, 1.55, 0.35)
-            tk_diamond(K, p + q * 0.004, np.cross(Z, q), q, 1.3)
+            p, q = on_head(WIDE_HEAD, tip, e, 1.7 * e, 0.45)
+            tk_diamond(K, p + q * 0.004, np.cross(Z, q), q)
             p, q = on_head(WIDE_HEAD, tip, e, -0.6 * e, -2.6)
             tk_port(K, p, (0, 0, 1), q, 0.8, m=m)
-            p, q = on_head(WIDE_HEAD, tip, e, -1.4 * e, 0.2)
+            p, q = on_head(WIDE_HEAD, tip, e, -1.5 * e, -0.55)
             tk_nameplate(K, p, np.cross(Z, q), q, 1.3, m=m)
         if pipe:
             tk_neck(K, (35.2 - n, 0, -3.88), (1, 0, 0), (0, 0, -1), 1.05, m=m)
         else:
             tk_blind(K, (35.2 - n, 0, -3.88), (1, 0, 0), (0, 0, -1), 0.9, pad=m)
+
+
+# ---- the white tanks in the pit of the farm
+
+PIT = {"a": 39.9, "b": 26.5}  # length of the tanks in the west and in the east bank
+PIT_HEAD = dished(1.65, 2.4, 0.4)
+
+
+@part
+def tk_pit(K, bank="a"):
+    """Shell of a tank in the pit, 3.3 m wide; its north tip is the origin and x points north."""
+    L, m = PIT[bank], "tkWhite"
+    dents = ((-L * 0.3, 0.9, 0.4, 0.012), (-L * 0.62, -1.2, 0.5, 0.015))
+    dirt = grime(21 if bank == "a" else 22, 0.62, 0.4)
+    s = lying(K, m, 1.65, L, PIT_HEAD, 18 if bank == "a" else 12, dirt, dents=dents, seed=6, weld=0.007)
+    for tip, e in ((0, 1), (-L, -1)):
+        K.mat(m)
+        head_ring(K, PIT_HEAD, tip, e, 1.22)
+        head_seam(K, PIT_HEAD, tip, e, [(y, 0.35 * e) for y in np.linspace(-1.15, 1.15, 33)])
+        head_runs(K, PIT_HEAD, tip, e, 24, 5 + e)
+    rg = np.random.default_rng(3)
+    for i in range(24):
+        w = rg.uniform(0.6, 1.3) * rg.choice((-1, 1))
+        s.runs(K, rg.uniform(-L + 1.2, -1.2), w, 0.0, rg.uniform(0.6, 1.8), 1, i, "tkSoot", 0.007)
+    K.mat("steelD")  # two small handles on the south crown
+    for y in (-0.35, 0.35):
+        c, w = s.at(-L + 1.6, y / 1.65), s.out(y / 1.65)
+        bent(
+            K, [c + X * 0.12, c + X * 0.12 + w * 0.09, c - X * 0.12 + w * 0.09, c - X * 0.12], 0.009, 0.03, 8
+        )
+
+
+@part
+def tk_eye(K, m="tkWhite"):
+    """Lifting lug of a tank in the pit: bent pad, upright plate along the tank with a round head, eye with cheek
+    rings, two knees. It stands 0.64 m off the crown line, so z leans 23 degrees; y points up to the crown."""
+    r = 1.65
+    s = Shell(r, 64)
+    with local(K, (0, 0, -r)):
+        K.mat(m)
+        s.pad(K, 0, 0, 0.17, 0.42, 0.012, 0.06)
+        s.runs(K, 0.0, -0.18 / r, 0.3, 0.7, 5, 4)
+    lean = V(0, -math.sin(0.398), math.cos(0.398))
+    flat = np.cross(X, lean)
+    out = [(-0.34, 0.0), (0.34, 0.0), (0.34, 0.03)]
+    out += [(0.172 * math.cos(a), 0.25 + 0.172 * math.sin(a)) for a in np.linspace(0.1, math.pi - 0.1, 11)]
+    out += [(-0.34, 0.03)]
+    K.mat(m)
+    rib(K, [X * u + lean * h for u, h in out], 0.04, flat)
+    for e in (-1, 1):
+        foot = [X * u + flat * e * 0.022 + lean * 0.012 for u in (-0.33, 0, 0.33)]
+        bead(K, foot, [flat * e + lean] * 3, 0.007)
+        torus(K, lean * 0.26 + flat * e * 0.021, flat, 0.066, 0.012, 24, 6)
+        for u in (-0.18, 0.18):
+            knee = [X * u + flat * e * a + lean * h for a, h in ((0.02, 0.0), (0.12, 0.0), (0.02, 0.15))]
+            rib(K, knee, 0.012, X)
+    K.mat("tkRust")
+    turn(K, [(-0.0225, 0.055), (0.0225, 0.055)], lean * 0.26, flat, 18)
+
+
+@part
+def tk_collar(K, m="tkWhite", R=0.17):
+    """Root of a nozzle for a pipe of radius R that is drawn elsewhere: pad with a weep hole, weld."""
+    K.mat(m)
+    prof = [(-0.09, R * 2.1), (0.012, R * 2.1), (0.018, R * 2.05), (0.018, R * 1.3)]
+    turn(K, [*prof, (0.045, R * 1.08), (0.10, R * 1.05)], d=Z, n=36)
+    K.mat("tkRust")
+    turn(K, [(0.017, 0.008), (0.0195, 0.008)], (R * 1.7, 0, 0), Z, 8)
+
+
+@part
+def tk_psaddle(K, m="tkWhite", last=0):
+    """Saddle of a tank in the pit and the black frame below it. Origin on the axis (radius 1.65), x along the
+    tank, the ground at z = -4.15. One beam carries the whole bank: it runs on to the next tank at y < 0, with one
+    column under every saddle; last = 1: it ends here on a second column."""
+    r, base, g = 1.65, -2.15, -4.15
+    s = Shell(r, 64)
+    K.mat(m)
+    rows = [(a * r, -0.32, 0.32) for a in np.radians(np.linspace(-62, 62, 23))]
+    s.wrap(K, 0, math.pi, [(rows[0][0] - 0.06, -0.26, 0.26), *rows, (rows[-1][0] + 0.06, -0.26, 0.26)], 0.012)
+    cradle(K, r + 0.01, 46, 1.13, base + 0.025, 0.02)
+    for y in (-0.8, -0.4, 0, 0.4, 0.8):
+        z = -math.sqrt((r + 0.01) ** 2 - y * y)
+        for e in (-1, 1):
+            foot = [
+                (e * 0.01, y, base + 0.025),
+                (e * 0.24, y, base + 0.025),
+                (e * 0.24, y, z),
+                (e * 0.01, y, z),
+            ]
+            rib(K, foot, 0.014, Y)
+    for e in (-1, 1):
+        a, b = V(0, e * 1.13, base + 0.025), V(0, e * 1.335, -1.0)
+        up = unit(b - a)
+        n = V(0, e * up[2], -e * up[1])
+        c, half = (a + b) / 2, np.linalg.norm(b - a) / 2
+        box = [c + X * i * 0.25 + up * j * half for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        K.hexa(box + [q + n * 0.022 for q in box])
+        bead(K, [b + X * i + n * 0.02 for i in (-0.25, 0, 0.25)], [n] * 3, 0.008, 0.016)
+        K.mat("tkRun")
+        for i in (-0.2, 0.17):
+            plate(K, c + X * i + n * 0.0225, X * 0.012, up * half * 0.8, n, 0.001)
+        K.mat(m)
+    rbox(K, (0, 0, base + 0.01), (0.58, 2.62, 0.03), 0.004)
+    for y in (-1.21, -0.6, 0.6, 1.21):
+        for x in (-0.2, 0.2):
+            slot_bolt(K, (x, y, base + 0.025))
+    K.mat("black")
+    z, y0 = base - 0.305, -1.5 if last else -2.35
+    K.ibeam((0, y0, z), (0, 1.45, z), 0.42, 0.6)
+    for y in np.linspace(y0 + 0.06, 1.39, 6 if last else 7):
+        for e in (-1, 1):
+            rbox(K, (e * 0.11, y, z), (0.19, 0.012, 0.55), 0.002)
+    for y in (1.05, -1.05) if last else (1.05,):
+        rbox(K, (0, y, (g + z - 0.32) / 2), (0.42, 0.42, z - 0.32 - g), 0.02)
+        rbox(K, (0, y, z - 0.325), (0.56, 0.62, 0.035), 0.004)
+        rbox(K, (0, y, g + 0.05), (0.9, 1.0, 0.035), 0.004)
+        low, high = g + 0.066, z - 0.34
+        for e in (-1, 1):
+            for x in (-0.12, 0.12):
+                foot = [(0.21, low), (0.46, low), (0.46, low + 0.035), (0.21, low + 0.31)]
+                rib(K, [(x, y + e * u, h) for u, h in foot], 0.014, X)
+                rib(
+                    K,
+                    [(x, y + e * u, h) for u, h in ((0.21, high), (0.31, high), (0.21, high - 0.26))],
+                    0.014,
+                    X,
+                )
+            foot = [(0.21, low), (0.41, low), (0.41, low + 0.035), (0.21, low + 0.31)]
+            rib(K, [(e * u, y, h) for u, h in foot], 0.014, Y)
+        K.mat("zinc")
+        for i in (-0.36, 0.36):
+            for j in (-0.4, 0.4):
+                nut(K, (i, y + j, g + 0.068), Z, 0.046, 0.9)
+        for i in (-0.2, 0.2):
+            for j in (-0.25, 0.25):
+                nut(K, (i, y + j, z - 0.343), -Z, 0.036, 0.6)
+        K.mat("concL")
+        rbox(K, (0, y, g + 0.01), (1.02, 1.12, 0.05), 0.012)
+        K.mat("black")
+    inside(K, tk_earth, (0.21, 1.05, g), (1, 0, 0), h=0.55)
+
+
+def pit_tank(K, p, d, z, bank, saddles, stubs, lugs, last, side, ends):
+    """Tank in the pit from its south tip p along d, its middle line z above the ground. All places are measured
+    along the tank from its north tip: saddles, stubs = risers of the header, lugs; side = small capped nozzle
+    beside the south end; ends = with its controls under the south end."""
+    r, south = 1.65, -PIT[bank]
+    s = Shell(r, 64)
+    p, d = V(*p), unit(V(*d))
+    with local(K, p - d * south, d):
+        tk_pit(K, (0, 0, 0), bank=bank)
+        for q in saddles:
+            tk_psaddle(K, (-q, 0, 0), last=int(last))
+        for q in stubs:
+            tk_collar(K, **s.spot(-q, 0.0))
+        for q in lugs:
+            for e in (-1, 1):
+                w = e * math.asin(0.64 / r)
+                tk_eye(K, s.at(-q, w), (e, 0, 0), s.out(w))
+        parts.manway(K, **s.spot(south + 3.4, 0.0), m="tkWhite")
+        if side:
+            tk_blind(K, **s.spot(south + 2.3, 0.0), k=0.4)
+        else:
+            tk_collar(K, **s.spot(south + 1.9, 0.0), R=0.07)
+            tk_relief(K, s.at(south + 1.9, 0, 0.095), (0, 1, 0), k=0.85)
+        tk_vacuum(K, **s.spot(south + 2.6, 1.35))
+        tk_vacuum(K, **s.spot(-2.4, -1.35))
+        for q in (0.25, 0.42, 0.6, 0.8):
+            for e in (-1, 1):
+                tk_padeye(K, **s.spot(south * q, e * 2.3))
+        a, n = on_head(PIT_HEAD, south, -1, 0.0, -0.1)
+        tk_burst(K, a, (0, 0, 1), n, 0.62, m="tkWhite", pad=0)
+        a, n = on_head(PIT_HEAD, south, -1, -0.75, 0.45)
+        tk_nameplate(K, a, np.cross(Z, n), n)
+        a, n = on_head(PIT_HEAD, south, -1, 0.72, 0.5)
+        tk_diamond(K, a + n * 0.003, np.cross(Z, n), n, 0.75, marks="300")
+        a, n = on_head(PIT_HEAD, south, -1, 0.0, 0.95)
+        tk_sockets(K, a, (0, 0, 1), n, 0.8)
+        for y in (-0.9, 0.95):
+            a, n = on_head(PIT_HEAD, 0, 1, y, -0.35)
+            tk_port(K, a, (0, 0, 1), n, 0.8)
+        for y, h in ((-0.62, -0.75), (0.62, -0.75)):
+            a, n = on_head(PIT_HEAD, south, -1, y, h)
+            tk_blind(K, a, (0, 0, 1), n, 0.42)
+        if ends:
+            with local(K, (south + 3.2, 0, -z), (-1, 0, 0)):
+                controls(K, r, z, 1.85)
+
+
+# ---- upright tanks. Part frame: origin on the ground (or slab) in the middle, z up, x = angle 0
+
+
+def standing(K, m, r, foot, body, head, seams, tone, n=56, dents=(), seed=1, weld=0.006, extra=1):
+    """Shell of an upright tank. foot and head = [(z, radius)] from the bottom up, below and above the round
+    part; body = (z, z) of the round part; seams = heights of the ring welds. Returns it."""
+    s = Shell(r, n, True, seams, dents)
+    prof = [*foot, *((q, r) for q in s.rings(*body, seams, extra, seed)), *head]
+    K.mat(m)
+    s.skin(K, prof, tone)
+    for q in seams:
+        s.girth(K, q, weld)
+    rg = np.random.default_rng(seed)
+    levels = sorted({body[0], *(q for q in seams if body[0] < q < body[1]), body[1]})
+    for i, (a, b) in enumerate(zip(levels, levels[1:])):
+        for w in (0.6 + 1.9 * i, 3.6 + 1.9 * i):
+            s.along(K, a, b, w + rg.uniform(-0.1, 0.1), weld)
+    return s
+
+
+def closed(head, z):
+    """Head on top of an upright tank whose round part ends at z."""
+    deep = head[-1][0]
+    return [(z + deep - d, q) for d, q in reversed(head[:-1])]
+
+
+def joints(a, b, pitch):
+    """Heights of the ring welds between a and b."""
+    return np.linspace(a, b, max(2, round((b - a) / pitch) + 1)).tolist()
+
+
+TALL = {  # radius, height of the round part, head, paint, dents
+    "west": (
+        1.67,
+        18.2,
+        dished(1.67, 8.0, 0.15),
+        "tkWhite",
+        ((12.6, 4.4, 0.45, 0.05), (9.8, 4.9, 0.35, 0.04)),
+    ),
+    "tan": (1.76, 15.55, oval(1.76, 0.79), "tkIvory", ((6.4, 5.2, 0.5, 0.02),)),
+    "east": (1.95, 15.85, oval(1.95, 0.88), "tkIvory", ((8.8, 4.2, 0.6, 0.022),)),
+}
+
+
+@part
+def tk_tall(K, kind="west"):
+    """Shell of the tall tanks by the vaporisers."""
+    r, h, head, m, dents = TALL[kind]
+    seed = int(r * 100)
+    top = closed(head, h)
+    s = standing(
+        K,
+        m,
+        r,
+        [],
+        (0.0, h),
+        top,
+        joints(0.35, h, 2.45),
+        weather(seed, h, 0.62, 0.42),
+        dents=dents,
+        seed=seed,
+    )
+    rg = np.random.default_rng(seed)
+    for i in range(26):
+        q, long = rg.choice(s.seams[2:]) - 0.02, rg.uniform(1.0, 3.5)
+        s.runs(K, q, rg.uniform(0, 6.28), 0.0, long, 1, i, "tkSoot" if i % 3 else "tkRun", 0.008)
+    if kind == "west":
+        for i in range(26):
+            a = rg.choice((0.785, 2.356, 3.927, 5.498)) + rg.normal(0, 0.16)
+            s.runs(
+                K, h - 0.02, a, 0.0, rg.uniform(0.5, 4.5), 1, i, "tkRust" if i % 3 == 0 else "tkRun", 0.012
+            )
+    if kind != "west":  # plates of the head: a ring and four seams down to the shoulder
+        z, q = np.array([p[0] for p in top])[::-1], np.array([p[1] for p in top])[::-1]
+        for a in (0.5, 2.1, 3.6, 5.2):
+            u = np.linspace(0.55 * r, 0.985 * r, 7)
+            c = [V(d * math.cos(a), d * math.sin(a), h) for d, h in zip(u, np.interp(u, q, z))]
+            bead(K, c, [unit(p * V(0.6, 0.6, 0) + Z) for p in c], 0.005)
+        u, h1 = 0.55 * r, float(np.interp(0.55 * r, q, z))
+        ring = [V(u * math.cos(a), u * math.sin(a), h1) for a in np.linspace(0, 2 * math.pi, 40, False)]
+        bead(K, ring, [Z] * 40, 0.005, closed=True)
+
+
+@part
+def tk_skirt(K, m="tkWhite"):
+    """Foot of an upright tank of radius 1.8: base ring, sixteen anchor chairs, vent holes."""
+    r = 1.8
+    K.mat(m)
+    turn(K, [(0.0, r + 0.2), (0.03, r + 0.2), (0.032, r - 0.05)], d=Z, n=56)
+    turn(K, [(0.30, r - 0.02), (0.30, r + 0.15), (0.322, r + 0.15), (0.322, r - 0.02)], d=Z, n=56)
+    for i in range(16):
+        a = math.pi * (i + 0.5) / 8
+        o, t = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
+        for e in (-0.09, 0.09):
+            chair = ((-0.01, 0.03), (0.19, 0.03), (0.14, 0.30), (-0.01, 0.30))
+            rib(K, [o * (r + d) + t * e + Z * h for d, h in chair], 0.014, t)
+        c = o * (r + 0.09)
+        K.mat("zinc")
+        K.tube(c + Z * 0.03, c + Z * 0.33, 0.017, 10)
+        rbox(K, c + Z * 0.328, (0.08, 0.08, 0.012), 0.002)
+        nut(K, c + Z * 0.334, Z, 0.046, 1.0)
+        K.mat(m)
+    for a in (0.95, 2.6, 4.3, 5.7):
+        o = V(math.cos(a), math.sin(a), 0)
+        turn(K, [(-0.02, 0.07), (0.03, 0.07), (0.03, 0.052), (0.005, 0.052)], o * r + Z * 0.62, o, 20)
+        K.mat("dark")
+        turn(K, [(0.0, 0.052), (0.012, 0.052)], o * r + Z * 0.62, o, 18)
+        K.mat(m)
+
+
+@part
+def tk_wire(K, r=1.76, seed=0):
+    """Black strap wire left round a shell, its ends twisted together and sticking out."""
+    K.mat("rubber")
+    rg = np.random.default_rng(seed)
+    w = np.linspace(0, 2 * math.pi, 57)
+    sag = 0.03 * np.sin(w * 3 + seed) + 0.02 * np.sin(w * 7)
+    pts = [((r + 0.006) * math.cos(a), (r + 0.006) * math.sin(a), h) for a, h in zip(w, sag)]
+    for p, q in zip(pts, pts[1:]):
+        K.tube(p, q, 0.006, 5)
+    a = V(r + 0.004, 0, sag[0])
+    for e in (-1, 1):
+        tail = [
+            a,
+            a + V(0.05, 0.03 * e, 0.0),
+            a + V(0.09, 0.09 * e, -0.08 - 0.1 * rg.random()),
+            a + V(0.05, 0.15 * e, -0.24),
+        ]
+        bent(K, tail, 0.005, 0.03, 6)
+
+
+@part
+def tk_conduit(K, h=12.0, pipes=2):
+    """Conduits up a shell: tubes along z with couplings, on strut clips every 1.5 m. x = outwards."""
+    lanes = [0.07 * (i - (pipes - 1) / 2) for i in range(pipes)]
+    for i, y in enumerate(lanes):
+        K.mat("alu" if i else "zinc")
+        K.tube((0, y, 0), (0, y, h), 0.021, 12)
+        for z in np.arange(2.9, h - 0.3, 3.0):
+            turn(K, [(-0.05, 0.022), (-0.045, 0.027), (0.045, 0.027), (0.05, 0.022)], (0, y, z), Z, 12)
+    K.mat("zinc")
+    for z in np.arange(0.4, h, 1.5):
+        rbox(K, (-0.037, 0, z), (0.03, 0.07 * pipes + 0.08, 0.042), 0.003)
+        for y in lanes:
+            torus(K, (0, y, z), Z, 0.024, 0.004, 14, 5)
+            nut(K, (0.026, y, z), X, 0.018, 0.5)
+
+
+def tall_tank(K, x, y, base, kind):
+    """One of the three tall tanks by the vaporisers, standing on its block at height base."""
+    r, h, head, m, _ = TALL[kind]
+    s = Shell(r, 56, True)
+    top, rad = h + head[-1][0], math.radians
+
+    def roof(a, q):
+        """Point on the head at angle a and radius q, for fittings that stand upright."""
+        return V(q * math.cos(rad(a)), q * math.sin(rad(a)), top - depth(head, q))
+
+    def level(z, a, h=0.0):
+        """Placing for something that hangs level on the shell: x to the side, y up."""
+        return {"at": s.at(z, rad(a), h), "x": np.cross(Z, s.out(rad(a))), "z": s.out(rad(a))}
+
+    with local(K, (x, y, base)):
+        tk_tall(K, (0, 0, 0), kind=kind)
+        tk_skirt(K, (0, 0, 0), k=r / 1.8, m=m)
+        tk_manway(K, **s.spot(1.55, rad(250)), k=0.85, m=m)
+        tk_nameplate(K, **level(1.7, 285), k=1.1, m=m)
+        tk_diamond(K, **level(3.2, 285, 0.004), k=1.1, marks="300")
+        for i in range(4):  # lifting eyes on the edge of the head
+            parts.lifting_lug(K, **s.spot(h - 0.28, rad(45 + 90 * i)), k=1.5, m=m)
+        tk_vacuum(K, **s.spot(2.3, rad(215)), m=m)
+        w = rad(270)  # level gauge on its two arms
+        parts.level_gauge(K, s.at(2.6, w, 0.35), np.cross(s.out(w), Z), Z, h=1.6)
+        # on the head: relief tree, a capped nozzle, blinds
+        tk_collar(K, roof(80, 0.0) - Z * 0.005, R=0.075, m=m)
+        tk_relief(K, roof(80, 0.0) + Z * 0.09, (1, 0.2, 0), k=0.95)
+        for a, k in ((20, 0.55), (150, 0.42), (265, 0.42)):
+            tk_blind(K, roof(a, 0.56 * r) - Z * 0.02, k=k, pad=m)
+        tk_port(K, roof(320, 0.6 * r) - Z * 0.01, m=m)
+        if kind == "west":
+            for z in np.arange(3.15, 17.2, 1.42):  # short bars up the road side
+                tk_step(K, **s.spot(z, rad(67)))
+            tk_conduit(K, s.at(1.85, rad(57), 0.055), s.out(rad(57)), Z, h=6.8, pipes=1)
+            tk_conduit(K, s.at(2.25, rad(48), 0.055), s.out(rad(48)), Z, h=15.6, pipes=2)
+            for z in (1.95, 5.15, 9.15, 13.15):
+                parts.junction_box(K, **s.spot(z, rad(44), 0.05), k=0.9)
+        else:
+            for a in (70, 250):  # lift plates high on the shell
+                tk_burst(K, **s.spot(h - 1.5, rad(a)), m=m)
+            for i, z in enumerate(np.arange(1.6, h - 1.2, 1.15)):  # bosses for a ladder that is not mounted
+                tk_studpair(K, **s.spot(z + 0.12 * (i % 3), rad(110)), m=m)
+            for a in (296, 318):
+                for z in (0.55 * h, 0.55 * h - 0.9):
+                    tk_step(K, **s.spot(z, rad(a)), k=1.6)
+            for i, z in enumerate((3.4, 6.1, 9.7, 12.9)):
+                a = 4.4 + 0.5 * i
+                tk_wire(K, (0, 0, z), (math.cos(a), math.sin(a), 0), k=r / 1.76, seed=i % 2)
+            tk_port(K, **s.spot(4.6, rad(275)), m=m)
+            tk_conduit(K, s.at(2.25, rad(165), 0.055), s.out(rad(165)), Z, h=12.0, pipes=2)
+
+
+# ---- the pair at the west end of the south pump row
+
+TWIN = 21.1  # height of the round part
+
+
+@part
+def tk_twin(K, m="tkWhite"):
+    """Shell of a twin tank, 4.4 m wide: rounded shoulder, nearly flat roof inside a bolted ring."""
+    r, h = 2.2, TWIN
+    head = [
+        (h + d, q)
+        for d, q in ((0.16, 2.19), (0.30, 2.16), (0.42, 2.12), (0.53, 2.06), (0.63, 1.97), (0.70, 1.86))
+    ]
+    head += [(h + 0.74, 1.7), (h + 0.79, 1.1), (h + 0.82, 0.5), (h + 0.83, 0.02)]
+    dents = ((15.4, 4.5, 0.55, 0.045), (12.3, 4.1, 0.45, 0.03), (7.2, 5.0, 0.6, 0.035))
+    s = standing(
+        K, m, r, [], (0.0, h), head, joints(0.4, h, 2.5), weather(77, h, 0.6, 0.5), n=64, dents=dents, seed=9
+    )
+    rg = np.random.default_rng(12)
+    for i in range(54):
+        q, long = (
+            (h - rg.uniform(0, 0.4), rg.uniform(1.5, 6))
+            if i % 2
+            else (rg.choice(s.seams[2:]) - 0.02, rg.uniform(0.8, 3))
+        )
+        s.runs(K, q, rg.uniform(0, 6.28), 0.0, long, 1, i, "tkRun" if i % 5 < 2 else "tkSoot", 0.010)
+    for i in range(150):  # brown veil on the side of the downpipe, dense near the top
+        q = rg.choice([h, *(j for j in s.seams if j > 5)]) - rg.uniform(0.0, 0.5)
+        s.runs(
+            K,
+            q,
+            rg.normal(-0.75, 0.33),
+            0.0,
+            rg.uniform(0.6, 2.6),
+            1,
+            i,
+            "tkRust" if i % 9 == 0 else "tkRun",
+            0.013,
+        )
+    K.mat(m)  # ring round the roof with its bolts
+    turn(K, [(h + 0.55, 1.94), (h + 0.86, 1.94), (h + 0.86, 1.90), (h + 0.66, 1.90)], d=Z, n=56)
+    turn(K, [(h + 0.845, 1.90), (h + 0.845, 2.01), (h + 0.862, 2.01), (h + 0.862, 1.90)], d=Z, n=56)
+    K.mat("zinc")
+    screws(K, (0, 0, h + 0.862), Z, 1.965, 36, 0.034)
+
+
+@part
+def tk_crown_rail(K, R=1.93, a0=-76.0, a1=264.0):
+    """Round handrail on a roof from angle a0 to a1: three tubes, posts with ball joints and bolted feet, and at
+    the gap a small gate of square tube."""
+    K.mat("steel")
+    n = 15
+    w = np.radians(np.linspace(a0, a1, n))
+
+    def at(a, z, q=R):
+        return V(q * math.cos(a), q * math.sin(a), z)
+
+    for z in (0.40, 0.75, 1.10):
+        fine = np.linspace(w[0], w[-1], 57)
+        bent(K, [at(a, z) for a in fine], 0.021, 0.05, 10, 1)
+    for a in w:
+        K.tube(at(a, 0.0), at(a, 1.10), 0.021, 10)
+        for z in (0.40, 0.75, 1.10):
+            turn(
+                K,
+                [(-0.032, 0.012), (-0.018, 0.029), (0.0, 0.033), (0.018, 0.029), (0.032, 0.012)],
+                at(a, z),
+                Z,
+                12,
+            )
+        o, t = at(a, 0, 1.0), V(-math.sin(a), math.cos(a), 0)
+        K.mat("zinc")
+        corner_screws(K, at(a, 0.012), o * 0.04, t * 0.04, Z, 0.018)
+        K.mat("steel")
+        rbox(K, at(a, 0.006), (0.12, 0.12, 0.012), 0.002)
+    K.mat("tkRust")
+    a, b = at(w[0], 0), at(w[-1], 0)
+    for p in (a * 1.02, b * 1.02):
+        K.beam(p, p + Z * 1.55, 0.06)
+    for z in (0.55, 1.08, 1.52):
+        K.beam(a * 1.02 + Z * z, b * 1.02 + Z * z, 0.05)
+    K.beam((a + b) * 0.51 + Z * 0.55, (a + b) * 0.51 + Z * 1.52, 0.04)
+
+
+def twin_tank(K, x, y, base):
+    """Shell and fittings of one of the twin tanks; the pipe over the roof is drawn in rackfield.py. Its feed
+    nozzle ends 1.7 m above the shoulder."""
+    r, h, rad = 2.2, TWIN, math.radians
+    s = Shell(r, 64, True)
+    with local(K, (x, y, base)):
+        tk_twin(K, (0, 0, 0))
+        tk_skirt(K, (0, 0, 0), k=r / 1.8)
+        tk_crown_rail(K, (0, 0, h + 0.862), R=1.965)
+        tk_neck(K, (-0.2, -1.1, h + 0.775), (0, 1, 0), k=0.95, m="tkWhite", h=0.90, bolts=16)
+        tk_hatch(K, (-0.5, 0.1, h + 0.81), k=0.56, m="tkWhite")
+        tk_blind(K, (-0.2, 0.95, h + 0.79), k=0.75)
+        tk_blind(K, (0.75, -0.55, h + 0.78), k=0.5)
+        tk_port(K, (0.95, 0.35, h + 0.78))
+        tk_collar(K, (0.35, 1.25, h + 0.75), R=0.075)
+        tk_relief(K, (0.35, 1.25, h + 0.845), (1, 0.3, 0), k=0.9)
+        for a in (175, 288):  # flanged stubs high up
+            tk_blind(K, **s.spot(h - 1.6, rad(a)), k=1.2)
+        a = rad(286)
+        with local(K, s.at(4.6, a, 0.006), Z, s.out(a)):
+            tk_sign(K, (0, 0, 0))
+        for i in range(4):
+            parts.lifting_lug(K, **s.spot(h - 0.5, rad(35 + 90 * i)), k=1.7, m="tkWhite")
+        for z in np.arange(1.2, h - 0.6, 1.3).tolist():  # feet for a ladder on the south side
+            tk_padpair(K, **s.spot(z, rad(268)), gap=0.55)
+        tk_manway(K, **s.spot(1.4, rad(151)))
+        tk_hole(K, **s.spot(0.65, rad(42)))
+        for z in (20.3, 19.65, 16.2, 12.1):  # pairs of tabs on the east side
+            for a in (16.5, 36.5):
+                tk_tab(K, **s.spot(z, rad(a)), k=1.7)
+        tk_nameplate(K, s.at(1.75, rad(205)), np.cross(Z, s.out(rad(205))), s.out(rad(205)), 1.3)
+        tk_diamond(K, s.at(3.4, rad(232), 0.004), np.cross(Z, s.out(rad(232))), s.out(rad(232)), 1.3)
+        tk_vacuum(K, **s.spot(2.5, rad(300)))
+        tk_burst(K, **s.spot(19.2, rad(212)), m="tkWhite")
+        w = rad(248)
+        parts.level_gauge(K, s.at(3.2, w, 0.35), np.cross(s.out(w), Z), Z, h=1.6)
+        tk_conduit(K, s.at(1.9, rad(152), 0.055), s.out(rad(152)), Z, h=18.0, pipes=3)
+        for z in (1.5, 9.0):
+            parts.junction_box(K, **s.spot(z, rad(157), 0.05), k=1.1)
+        tk_earth(K, (r * math.cos(4.9), r * math.sin(4.9), 0), s.out(4.9), h=0.6)
+
+
+# ---- white upright tanks on legs
+
+
+@part
+def tk_leg(K, h=1.9, m="tkWhite"):
+    """Leg of an upright tank, from the ground to a little above its lower seam. The origin lies on the ground
+    below the shell, x points out. Plate with two flanges, flared where it meets the shell, on a wear plate."""
+    K.mat(m)
+    y0, y1, z0 = 0.20, 0.44, h - 0.45
+    face = [
+        (-y0, 0.03),
+        (y0, 0.03),
+        (y0, z0),
+        (y1, h - 0.06),
+        (y1 - 0.05, h),
+        (-y1 + 0.05, h),
+        (-y1, h - 0.06),
+        (-y0, z0),
+    ]
+    rib(K, [(0.02, y, z) for y, z in face], 0.024, X)
+    for e in (-1, 1):
+        rib(
+            K,
+            [
+                (0.01, e * 0.17, 0.03),
+                (-0.19, e * 0.17, 0.03),
+                (-0.19, e * 0.17, h - 0.32),
+                (0.01, e * 0.17, h - 0.1),
+            ],
+            0.016,
+            Y,
+        )
+        rib(
+            K,
+            [(0.03, e * 0.12, 0.03), (0.16, e * 0.12, 0.03), (0.16, e * 0.12, 0.06), (0.03, e * 0.12, 0.26)],
+            0.012,
+            Y,
+        )
+    rbox(K, (-0.08, 0, h * 0.5), (0.18, 0.32, 0.014), 0.002)
+    for e in (-1, 1):  # edges of the flared top, back to the round shell
+        for (y, z), (v, w) in (((y0, z0), (y1, h - 0.06)), ((y1, h - 0.06), (y1 - 0.05, h))):
+            rib(
+                K,
+                [(0.03, e * y, z), (0.03, e * v, w), (-0.14, e * v, w), (-0.10, e * y, z)],
+                0.014,
+                unit(V(0, w - z, e * (y - v))),
+            )
+    rib(
+        K,
+        [
+            (0.03, y1 - 0.05, h),
+            (0.03, 0.05 - y1, h),
+            (-0.14, 0.05 - y1, h),
+            (-0.02, 0, h),
+            (-0.14, y1 - 0.05, h),
+        ],
+        0.014,
+        Z,
+    )
+    for e in (-1, 1):  # weld along the flared top
+        bead(K, [(0.034, e * y0, z0), (0.034, e * y1, h - 0.06), (0.034, e * (y1 - 0.05), h)], [X] * 3, 0.008)
+    bead(K, [(0.034, y, h) for y in (-y1 + 0.05, 0, y1 - 0.05)], [X] * 3, 0.008)
+    c = V(0.032, 0.02, 0.62 * h)
+    out = [(0.0, -0.2), (0.0, 0.2)] + [
+        (0.10 + 0.15 * math.cos(a), 0.15 * math.sin(a)) for a in np.linspace(1.35, -1.35, 13)
+    ]
+    rib(K, [c + X * u + Z * v for u, v in out], 0.03, Y)
+    for e in (-1, 1):
+        torus(K, c + V(0.12, e * 0.016, 0), Y, 0.05, 0.008, 22, 6)
+        bead(K, [c + V(0.0, e * 0.018, v) for v in (-0.2, 0, 0.2)], [(1, e, 0)] * 3, 0.007)
+        K.mat("tkRust")
+        turn(K, [(0, 0.043), (0.0012, 0.043)], c + V(0.12, e * 0.015, 0), Y * e, 18)
+        plate(K, c + V(0.004, e * 0.03, -0.38), Y * 0.007, Z * 0.17, X, 0.001)
+        K.mat(m)
+    K.mat("steelD")
+    rbox(K, (-0.02, 0, 0.018), (0.52, 0.56, 0.035), 0.004)
+    K.mat("zinc")
+    for i in (-0.2, 0.17):
+        for j in (-0.22, 0.22):
+            rbox(K, (i, j, 0.04), (0.07, 0.07, 0.01), 0.002)
+            nut(K, (i, j, 0.045), Z, 0.042, 1.1)
+    K.mat("tkRun")
+    for y, long in ((-0.12, 0.5), (0.03, 0.8), (0.14, 0.35)):
+        plate(K, (0.0325, y, h - 0.5 - long / 2), Y * 0.006, Z * long / 2, X, 0.001)
+    K.mat("concL")
+    rbox(K, (-0.02, 0, 0.0), (0.66, 0.70, 0.03), 0.01)
+
+
+@part
+def tk_longlug(K, h=1.2, m="tkWhite"):
+    """Lifting lug on the shoulder of an upright tank: long round-ended plate welded over the seam, plate with the
+    eye that stands above the rim, two rust runs from its lower corners. Origin on the shell at the eye, x = up."""
+    K.mat(m)
+    n = 10
+    for w, top, t0, t1 in ((0.21, -0.06, -0.02, 0.016), (0.15, 0.0, 0.014, 0.036)):
+        v = [(top + w * math.sin(a), w * math.cos(a)) for a in np.linspace(0, math.pi, n)]
+        v += [(-h + w * 0.6 - w * 0.6 * math.sin(a), -w * math.cos(a)) for a in np.linspace(0, math.pi, n)]
+        k = len(v)
+        K.add([(x, y, z) for z in (t0, t1) for x, y in v],
+              [tuple(range(k)), tuple(range(k, 2 * k)), *((i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k))])  # fmt: skip
+    torus(K, (0.02, 0, 0.037), Z, 0.062, 0.008, 24, 6)
+    bead(K, [(x, e * 0.153, 0.018) for e in (-1,) for x in np.linspace(-h + 0.1, 0, 4)], [Z] * 4, 0.007)
+    bead(K, [(x, 0.153, 0.018) for x in np.linspace(-h + 0.1, 0, 4)], [Z] * 4, 0.007)
+    K.mat("tkRust")
+    turn(K, [(0.0, 0.055), (0.0375, 0.055)], (0.02, 0, 0), Z, 18)
+    for e in (-1, 1):
+        K.mat("tkRun")
+        for i, long in enumerate((1.7, 0.8)):
+            y = e * (0.19 - 0.05 * i)
+            v = []
+            for u in (0, 0.2, 0.6, 1):
+                b = 0.013 * (1 - u) + 0.002
+                v += [(-h - 0.02 - long * u, y + 0.01 * math.sin(6 * u) + q * b, 0.003) for q in (-1, 1)]
+            K.add(
+                v,
+                [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(3)],
+                [0, 0, 0.3, 0.3, 0.65, 0.65, 1, 1],
+            )
+
+
+CRYO = {1: (1.8, 1.8, 21.05), 0: (1.5, 1.38, 15.5)}  # radius, lower seam, top; from the top of the block
+
+
+@part
+def tk_cryo(K, tall=1):
+    """Shell of the upright tanks north of the farm: bowl below, thin raised rim on top with a shallow head in it."""
+    r, low, top = CRYO[tall]
+    rim, z0 = top - 0.3, low - 0.45 * r
+    foot = [(z0 + (low - z0) * (1 - math.cos(a)), r * math.sin(a)) for a in np.linspace(0.05, 1.5708, 9)[:-1]]
+    fall, inner = top - rim + 0.07, r - 0.05
+    head = [(rim, r - 0.028), (rim - 0.07, r - 0.05)]
+    head += [(top - fall * q * q, inner * q) for q in (1, 0.97, 0.92, 0.84, 0.73, 0.6, 0.45, 0.3, 0.15, 0.03)]
+    seams = joints(low, rim - 0.55, 2.95)
+    dirt = weather(31 + tall, rim, 0.62, 0.38)
+    s = standing(K, "tkWhite", r, foot, (low, rim), head, seams, dirt, n=60, seed=3 + tall, weld=0.008,
+                 dents=((0.45 * top, 4.0, 0.45, 0.02), (0.7 * top, 5.3, 0.5, 0.016)))  # fmt: skip
+    s.girth(K, rim - 0.012, 0.012, 0.012)
+    rg = np.random.default_rng(5 + tall)
+    for i in range(30):
+        q = rim - 0.05 if i % 2 else rg.choice(s.seams[1:]) - 0.02
+        s.runs(
+            K, q, rg.uniform(0, 6.28), 0.0, rg.uniform(0.8, 4), 1, i, "tkSoot" if i % 4 else "tkRun", 0.009
+        )
+    K.mat("tkWhite")
+    for a in (0.4, 2.0, 3.5, 5.1):  # seams of the bowl
+        c = [V(q * math.cos(a), q * math.sin(a), z) for z, q in foot[2:]]
+        bead(K, c, [unit(p * V(1, 1, 0) + Z * (p[2] - low) * 3) for p in c], 0.006)
+
+
+def cryo_tank(K, x, y, base, tall):
+    """Upright tank on four legs with all that is bolted to it; base = top of its block."""
+    r, low, top = CRYO[tall]
+    rim, rad = top - 0.3, math.radians
+    s = Shell(r, 60, True)
+
+    def roof(a, q):
+        return V(q * math.cos(rad(a)), q * math.sin(rad(a)), top - 0.37 * (q / (r - 0.05)) ** 2 - 0.01)
+
+    with local(K, (x, y, base)):
+        tk_cryo(K, (0, 0, 0), tall=tall)
+        for k in range(4):
+            a = rad(57 + 90 * k)
+            tk_leg(K, s.at(low, a) * V(1, 1, 0) - s.out(a) * 0.012, s.out(a), Z, h=1.9 if tall else 1.5)
+        tk_earth(K, s.at(0, rad(57)) * V(1, 1, 0) + s.out(rad(57)) * 0.02, s.out(rad(57)), h=0.9)
+        for a in (53, 233) if tall else (146, 327):
+            tk_longlug(K, s.at(rim + 0.24, rad(a), 0.004), Z, s.out(rad(a)))
+        for a in range(4):  # small box brackets near the top and the bottom
+            for z in (rim - 0.62, low + 0.5):
+                tk_tab(K, **s.spot(z, rad(12 + 90 * a)))
+        if tall:
+            ports = (
+                (53, rim - 1.25, 1.4),
+                (233, rim - 1.25, 1.4),
+                (294, rim - 1.2, 1.2),
+                (233, low + 1.28, 1.5),
+            )
+            ports += ((-2, rim - 1.25, 0.8), (-2, low + 1.28, 0.8), (55, low + 1.28, 1.3))
+            nozzles = ((103, 0.82, 0.62), (103, 0.0, 0.62), (220, 0.95, 0.42), (330, 0.9, 0.42))
+        else:
+            ports = (
+                (12, rim - 0.45, 1.3),
+                (12, low + 0.84, 1.3),
+                (27, rim - 1.15, 0.9),
+                (27, low + 1.35, 0.9),
+            )
+            ports += ((255, rim - 1.45, 1.2),)
+            nozzles = ((103, 0.2, 0.62), (220, 0.8, 0.42), (330, 0.8, 0.42))
+        for a, z, k in ports:
+            tk_port(K, **s.spot(z, rad(a)), k=k)
+        for a, q, k in nozzles:
+            tk_blind(K, roof(a, q), k=k)
+        tk_collar(K, roof(160, 0.9 * r - 0.3), R=0.07)
+        tk_relief(K, roof(160, 0.9 * r - 0.3) + Z * 0.09, (1, 0, 0), k=0.8)
+        tk_burst(K, **s.spot(rim - 2.6, rad(200)), k=0.75, m="tkWhite")
+        tk_vacuum(K, **s.spot(low + 0.55, rad(285)))
+        a = rad(265)
+        tk_nameplate(K, s.at(low + 1.0, a), np.cross(Z, s.out(a)), s.out(a), 1.2)
+        tk_diamond(K, s.at(low + 1.9, a, 0.004), np.cross(Z, s.out(a)), s.out(a), 1.1, marks="300")
+        parts.level_gauge(K, s.at(low + 0.5, rad(240), 0.35), np.cross(s.out(rad(240)), Z), Z, h=1.6)
+        tk_conduit(K, s.at(low + 0.15, rad(312), 0.055), s.out(rad(312)), Z, h=12.0, pipes=2)
+        parts.junction_box(K, **s.spot(low + 0.5, rad(319), 0.05), k=0.9)
+
+
+WALL_TOP = 11.38
+
+
+@part
+def tk_wall(K):
+    """Shell of the two upright tanks inside the wall: dished heads below and above, raised thin seams."""
+    r, deep, low = 1.57, 0.94, 1.69
+    head = oval(r, deep)
+    foot = [(low - deep + d, q) for d, q in head[:-1]]
+    high = WALL_TOP - deep
+    s = standing(K, "tkWhite", r, foot, (low, high), closed(head, high), joints(low, high, 2.5), weather(8, high, 0.62, 0.36),
+                 dents=((6.0, 3.9, 0.4, 0.018),), seed=14, weld=0.009)  # fmt: skip
+    rg = np.random.default_rng(6)
+    for i in range(24):
+        s.runs(
+            K,
+            rg.choice(s.seams[1:]) - 0.02,
+            rg.uniform(0, 6.28),
+            0.0,
+            rg.uniform(0.6, 3),
+            1,
+            i,
+            "tkSoot" if i % 4 else "tkRun",
+            0.008,
+        )
+
+
+@part
+def tk_platform(K):
+    """Platform round the nozzle on top of an upright tank (radius 1.57): galvanised grating in a channel frame,
+    kick plate, handrail with a gate over the ladder, white struts down to the shell. Origin in the middle of the
+    grating's surface, x along the row, y to the ladder; the tank's top is 0.3 m lower."""
+    x1, y0, y1 = 0.97, -0.47, 1.62
+    K.mat("zinc")
+    t = 0.045
+    for a, b, c, d in ((-x1, y0, x1, -0.3), (-x1, 0.3, x1, y1), (-x1, -0.3, -0.3, 0.3), (0.3, -0.3, x1, 0.3)):
+        for y in np.arange(b + 0.02, d, 0.041):  # bearing bars, then the twisted cross rods
+            K.beam((a, y, -t / 2), (c, y, -t / 2), 0.005, t)
+        for x in np.arange(a + 0.05, c, 0.1):
+            K.beam((x, b, -0.004), (x, d, -0.004), 0.006, 0.006)
+        for p, q in (((a, b), (c, b)), ((a, d), (c, d)), ((a, b), (a, d)), ((c, b), (c, d))):
+            K.beam((*p, -t / 2), (*q, -t / 2), 0.006, t)
+    turn(K, [(-t, 0.30), (0.06, 0.30), (0.06, 0.294), (-t, 0.294)], d=Z, n=32)
+    K.mat("steelD")
+    for x in (-x1 + 0.03, x1 - 0.03):  # channels
+        for dx, dz, w, h in ((0, 0, 0.012, 0.16), (-0.03, 0.074, 0.06, 0.012), (-0.03, -0.074, 0.06, 0.012)):
+            e = math.copysign(1, x)
+            rbox(K, (x + e * 0.02 + e * dx, (y0 + y1) / 2, -0.125 + dz), (w, y1 - y0, h), 0.002)
+    for y in (y0 + 0.05, 0.42, y1 - 0.05):
+        rbox(K, (0, y, -0.125), (2 * x1 - 0.1, 0.012, 0.15), 0.002)
+        rbox(K, (0, y + 0.025, -0.055), (2 * x1 - 0.1, 0.05, 0.010), 0.002)
+        for x in (-x1 + 0.075, x1 - 0.075):
+            K.mat("zinc")
+            for z in (-0.09, -0.16):
+                nut(K, (x, y + 0.006, z), Y, 0.026, 0.4)
+            K.mat("steelD")
+    # rails: west and east side, both ends; the gap towards the ladder has a chain gate
+    for at, x, L in (((-x1, y1, 0), (0, -1, 0), y1 - y0), ((-x1, y0, 0), (1, 0, 0), 2 * x1), ((x1, y0, 0), (0, 1, 0), y1 - y0),
+                     ((x1, y1, 0), (-1, 0, 0), x1 - 0.36), ((-0.36, y1, 0), (-1, 0, 0), x1 - 0.36)):  # fmt: skip
+        inside(K, tk_rail, at, x, L=L)
+    K.mat("yellow")
+    for z in (0.55, 1.05):
+        parts.cable(K, (-0.36, y1, z), (0.36, y1, z), 0.05, 0.006, 6, 8)
+    # white struts, bolted to lugs on the shell
+    r = 1.57
+    for x in (-0.8, 0.8):
+        yb = math.sqrt(r * r - x * x)
+        for y, z in ((y1 - 0.12, -1.75), (y0 + 0.1, -0.62)):
+            p = V(x, yb * (1 if y > 0 else -1) * (1.0 if y > 0 else 0.7), z)
+            K.mat("tkWhite")
+            steelwork.angle(K, p + Z * 0.02, (x, y, -0.2), 0.07, 0.008, (1, 0, 0))
+            if y > 0:
+                rbox(K, p + V(0.012, 0.0, 0), (0.014, 0.22, 0.2), 0.003)
+                K.mat("zinc")
+                nut(K, p + V(0.02, 0.05, 0.03), X, 0.03, 0.5)
+    K.mat("tkWhite")
+    for x in (-0.55, 0.55):
+        for y in (-0.35, 0.75):
+            z = -0.3 - 0.94 * (1 - math.sqrt(max(1 - (x * x + y * y) / (r * r), 0)))
+            K.tube((x, y, z - 0.03), (x, y, -0.2), 0.045, 14)
+            turn(K, [(-0.04, 0.12), (0.02, 0.12), (0.024, 0.115)], (x, y, z), Z, 20)
+
+
+def wall_tank(K, at, d, manway, ladder=True):
+    """One of the tanks inside the wall. at = middle of its foot, d = along the row; manway = direction in which
+    its cover looks."""
+    r, low, rad = 1.57, 1.69, math.radians
+    s = Shell(r, 56, True)
+    high = WALL_TOP - 0.94
+    with local(K, at, d):
+        x = V(*unit(V(*d)))
+        y = np.cross(Z, x)
+        tk_wall(K, (0, 0, 0))
+        turned = math.degrees(math.atan2(x[1], x[0]))
+        for k in range(4):
+            a = rad(57 + 90 * k - turned)
+            tk_leg(K, s.at(low, a) * V(1, 1, 0) - s.out(a) * 0.012, s.out(a), Z, h=1.9)
+        for a in (0, 180):
+            tk_longlug(K, s.at(high + 0.12, rad(a), 0.004), Z, s.out(rad(a)))
+        tk_platform(K, (0, 0, WALL_TOP + 0.3))
+        tk_collar(K, (0, 0, WALL_TOP - 0.02), R=0.16)
+        e = V(*manway)
+        a = math.atan2(e @ y, e @ x)
+        tk_manway(K, **s.spot(2.53, a))
+        if ladder:
+            tk_ladder(
+                K,
+                (0, r + 0.21, low + 0.9),
+                (0, 1, 0),
+                h=round(WALL_TOP + 1.4 - low - 0.9, 1),
+                cage=1.4,
+                low=0.6,
+            )
+        for a, z, k in ((40, 3.2, 1.2), (200, 5.2, 1.0), (300, 8.4, 1.2), (25, 9.3, 0.9)):
+            tk_port(K, **s.spot(z, rad(a)), k=k)
+        tk_tab(K, **s.spot(7.4, rad(230)), k=1.3)
+        tk_vacuum(K, **s.spot(2.4, rad(320)))
+        tk_burst(K, **s.spot(8.9, rad(215)), k=0.7, m="tkWhite")
+        a = rad(280)
+        tk_nameplate(K, s.at(2.6, a), np.cross(Z, s.out(a)), s.out(a), 1.2)
+        parts.level_gauge(K, s.at(2.3, rad(255), 0.35), np.cross(s.out(rad(255)), Z), Z, h=1.6)
+        a = rad(57 - turned)
+        tk_earth(K, s.at(0, a) * V(1, 1, 0) + s.out(a) * 0.02, s.out(a), h=0.9)
+
+
+@part
+def tk_plant(K):
+    """Shell of the liquid tank of the air plant, 2.9 m wide; from 0.9 to 10.7 m above the ground."""
+    r = 1.47
+    foot = [(0.9, 0.02), (0.93, 0.5), (1.0, 0.9), (1.1, 1.18), (1.22, 1.36), (1.34, 1.445)]
+    head = [(10.34, 1.45), (10.44, 1.38), (10.54, 1.22), (10.62, 0.95), (10.68, 0.55), (10.7, 0.02)]
+    s = standing(K, "tkWhite", r, foot, (1.42, 10.24), head, joints(1.42, 10.24, 2.95), weather(4, 10, 0.62, 0.36),
+                 dents=((4.6, 5.2, 0.4, 0.015),), seed=21, weld=0.008)  # fmt: skip
+    rg = np.random.default_rng(2)
+    for i in range(20):
+        s.runs(
+            K,
+            rg.choice(s.seams[1:]) - 0.02,
+            rg.uniform(0, 6.28),
+            0.0,
+            rg.uniform(0.6, 3),
+            1,
+            i,
+            "tkSoot" if i % 4 else "tkRun",
+            0.008,
+        )
+
+
+def plant_tank(K):
+    """The liquid tank of the air plant with its legs, lugs, ladder and cabinet, in the frame of its middle."""
+    r, rad = 1.47, math.radians
+    s = Shell(r, 56, True)
+    tk_plant(K, (0, 0, 0))
+    for a in (45, 135, 225, 315):
+        tk_leg(K, s.at(2, rad(a)) * V(1, 1, 0) - s.out(rad(a)) * 0.012, s.out(rad(a)), Z, h=1.9)
+        parts.lifting_lug(K, **s.spot(10.05, rad(a)), k=1.5, m="tkWhite")
+    tk_earth(K, s.at(0, rad(45)) * V(1, 1, 0) + s.out(rad(45)) * 0.02, s.out(rad(45)), h=0.9)
+    a = rad(180)
+    tk_ladder(K, s.at(0, a, 0.21) + Z * 2.0, s.out(a), Z, h=9.7, cage=1.4, low=0.6)
+    tk_manway(K, **s.spot(2.7, rad(290)), k=0.85)
+    tk_nameplate(K, s.at(2.5, rad(255)), np.cross(Z, s.out(rad(255))), s.out(rad(255)), 1.2)
+    tk_diamond(K, s.at(3.5, rad(255), 0.004), np.cross(Z, s.out(rad(255))), s.out(rad(255)), 1.2, marks="300")
+    tk_vacuum(K, **s.spot(2.3, rad(330)))
+    tk_burst(K, **s.spot(8.6, rad(290)), k=0.75, m="tkWhite")
+    parts.level_gauge(K, s.at(2.4, rad(230), 0.35), np.cross(s.out(rad(230)), Z), Z, h=1.6)
+    tk_collar(K, (0.62, -0.5, 10.63), R=0.075)
+    tk_relief(K, (0.62, -0.5, 10.72), (0.6, 1, 0), k=0.9)
+    tk_blind(K, (-0.5, 0.55, 10.62), k=0.5)
+    tk_collar(K, (0, 0, 10.69), R=0.09)
+    tk_cabinet(K, (0.2, -2.9, 0), (0, -1, 0))
+    tk_conduit(K, s.at(1.9, rad(150), 0.055), s.out(rad(150)), Z, h=6.8, pipes=1)
+
+
+# ---- small ones
+
+
+@part
+def tk_small(K):
+    """The small white tank at the east end, 3.2 m wide and 11.7 m long, lying on two saddles. The north tip is
+    the origin and x points north; its middle line is 2 m above the ground."""
+    r, L, m = 1.6, 11.7, "tkWhite"
+    head = dished(r, 2.5, 0.35)
+    s = lying(K, m, r, L, head, 5, grime(9, 0.62, 0.4), seed=2, dents=((-7.4, 1.2, 0.4, 0.015),))
+    for tip, e in ((0, 1), (-L, -1)):
+        K.mat(m)
+        head_ring(K, head, tip, e, 1.2)
+        head_runs(K, head, tip, e, 24, 8 + e)
+    for u, z in ((0.7, -0.7), (0.0, -1.1), (-0.6, -0.6)):  # three pipes run into the north head
+        p, _ = on_head(head, 0, 1, u, z)
+        turn(K, [(-0.12, 0.17), (0.04, 0.17), (0.05, 0.16), (0.05, 0.09), (0.09, 0.075)], p, X, 24)
+    for q in (-2.4, -9.3):
+        K.mat(m)
+        rows = [(a * r, -0.24, 0.24) for a in np.radians(np.linspace(-62, 62, 21))]
+        s.wrap(K, q, math.pi, rows, 0.012)
+        cradle(K, r + 0.01, 48, 1.16, -1.95, 0.02, x=q)
+        for y in (-0.75, 0, 0.75):
+            z = -math.sqrt((r + 0.01) ** 2 - y * y)
+            for e in (-1, 1):
+                rib(
+                    K,
+                    [(q + e * a, y, h) for a, h in ((0.01, -1.95), (0.18, -1.95), (0.18, z), (0.01, z))],
+                    0.014,
+                    Y,
+                )
+        for e in (-1, 1):
+            rib(
+                K,
+                [
+                    (q + a, e * y, h)
+                    for a, y, h in (
+                        (-0.2, 1.17, -1.95),
+                        (0.2, 1.17, -1.95),
+                        (0.2, 1.22, -1.05),
+                        (-0.2, 1.22, -1.05),
+                    )
+                ],
+                0.02,
+                Y,
+            )
+        rbox(K, (q, 0, -1.965), (0.46, 2.5, 0.03), 0.004)
+        for y in (-1.02, 1.02):
+            for x in (-0.15, 0.15):
+                slot_bolt(K, (q + x, y, -1.95))
+        K.mat("steelD")  # strap over the top
+        w = np.radians(np.linspace(-118, 118, 41))
+        for a, b in zip(w, w[1:]):
+            K.beam(s.at(q, a, 0.006), s.at(q, b, 0.006), 0.10, 0.008, up=s.out((a + b) / 2))
+        for e in (-1, 1):
+            c, o = s.at(q, e * w[-1], 0.02), s.out(e * w[-1])
+            rbox(K, c + o * 0.03, (0.16, 0.10, 0.10), 0.006)
+            K.mat("zinc")
+            nut(K, c + o * 0.08, o, 0.04, 1.0)
+            K.mat("steelD")
+
+
+def small_tank(K, x, n, z):
+    """The small tank with its north tip at (x, n), its middle line z above the ground."""
+    r, L = 1.6, 11.7
+    s = Shell(r, 64)
+    head = dished(r, 2.5, 0.35)
+    with local(K, (x, n, z), (0, 1, 0)):
+        tk_small(K, (0, 0, 0))
+        for q in (-1.75, -10.0):
+            for e in (-1, 1):
+                parts.lifting_lug(K, **s.spot(q, e * 0.55), k=1.6, m="tkWhite")
+        parts.manway(K, **s.spot(-6.2, 0.0), m="tkWhite")
+        tk_blind(K, **s.spot(-2.5 - 0.6, 0.0), k=0.62)
+        tk_collar(K, **s.spot(-8.2, 0.0), R=0.07)
+        tk_relief(K, s.at(-8.2, 0, 0.095), (0, 1, 0), k=0.85)
+        tk_vacuum(K, **s.spot(-5.0, 1.3))
+        for y, h, kind in ((-0.65, 0.35, 0), (0.6, 0.4, 1), (0.0, -0.75, 2)):
+            p, o = on_head(head, -L, -1, y, h)
+            if kind == 0:
+                tk_nameplate(K, p, np.cross(Z, o), o, 1.1)
+            elif kind == 1:
+                tk_diamond(K, p + o * 0.003, np.cross(Z, o), o, 0.9)
+            else:
+                tk_blind(K, p, Z, o, 0.45)
+        p, _ = on_head(head, -L, -1, 0.75, -0.6)
+        tk_fill(K, p + X * 0.05, (-1, 0, 0), k=1.0)
+        tk_earth(K, (-9.3 + 0.21, 1.17, -z), (0, 1, 0), h=0.4)
+
+
+@part
+def tk_receiver(K):
+    """Upright gas receiver, 2.5 m high and 0.76 m wide: skirt with holes, seams, plate, relief valve and gauge on
+    top, its outlet down the side to a valve on a post."""
+    r = 0.38
+    K.mat("steelD")
+    head = oval(r, 0.2, 8)
+    body = (
+        [(0.32 + d, q) for d, q in head[:-1]]
+        + [(0.52, r), (2.2, r)]
+        + [(2.4 - d, q) for d, q in reversed(head[:-1])]
+    )
+    turn(K, body, d=Z, n=36)
+    turn(K, [(0.03, r * 0.93), (0.56, r * 0.93)], d=Z, n=36)
+    turn(K, [(0.0, r + 0.1), (0.022, r + 0.1), (0.024, r * 0.9)], d=Z, n=36)
+    for z in (0.52, 1.36, 2.2):
+        torus(K, (0, 0, z), Z, r - 0.003, 0.009, 36, 6)
+    bead(K, [(r, 0.02, 0.53), (r, 0.02, 1.35)], [X] * 2, 0.006)
+    bead(K, [(-r * 0.7, r * 0.714, 1.37), (-r * 0.7, r * 0.714, 2.19)], [(-0.7, 0.714, 0)] * 2, 0.006)
+    for a in (0.8, 3.9):
+        o = V(math.cos(a), math.sin(a), 0)
+        turn(
+            K, [(-0.02, 0.06), (0.012, 0.06), (0.012, 0.047), (0.002, 0.047)], o * r * 0.93 + Z * 0.28, o, 18
+        )
+        K.mat("dark")
+        turn(K, [(0, 0.047), (0.004, 0.047)], o * r * 0.93 + Z * 0.28, o, 16)
+        K.mat("steelD")
+        c = o * (r * 0.93)
+        rib(
+            K,
+            [c + Z * 2.17, c + o * 0.12 + Z * 2.22, c + o * 0.12 + Z * 2.32, c * 0.8 + Z * 2.32],
+            0.014,
+            np.cross(o, Z),
+        )
+    K.mat("black")
+    turn(K, [(2.12, r + 0.002), (2.122, r + 0.005), (2.158, r + 0.005), (2.16, r + 0.002)], d=Z, n=36)
+    K.mat("zinc")
+    screws(K, (0, 0, 0.022), Z, r + 0.05, 6, 0.028)
+    inside(K, parts.nameplate, (0, -r - 0.0, 1.75), (1, 0, 0), (0, -1, 0), 0.8, m="steelD")
+    # top: cross with relief valve and gauge
+    K.mat("tubing")
+    turn(K, [(2.37, 0.06), (2.40, 0.06), (2.41, 0.03), (2.56, 0.03)], d=Z, n=18)
+    turn(K, [(-0.07, 0.03), (-0.065, 0.04), (0.065, 0.04), (0.07, 0.03)], (0, 0, 2.5), X, 8)
+    turn(K, [(-0.055, 0.04), (0.055, 0.04)], (0, 0, 2.5), Z, 8)
+    inside(K, parts.relief_valve, (0, 0, 2.55), (0, 1, 0), k=0.5)
+    with local(K, (-0.07, 0, 2.5)):
+        K.tube((0, 0, 0), (-0.06, 0, 0), 0.012, 10)
+        small_gauge(K, (-0.06, 0, 0), Z, -Y, 0.05)
+    K.mat("tubing")
+    bent(K, [(0.05, 0, 2.5), (0.55, 0, 2.5), (0.55, 0, 0.30), (0.55, 0.25, 0.30)], 0.022, 0.09, 12)
+    inside(K, parts.lever_valve, (0.55, 0, 1.1), (0, 0, 1), (0, -1, 0), 1.1)
+    inside(K, tk_disc, (0.55, 0, 0.8), (1, 0, 0), k=0.68)
+    turn(K, [(0.0, 0.03), (0.02, 0.05), (0.05, 0.05), (0.06, 0.03)], (0.55, 0.22, 0.30), Y, 12)
+    K.mat("black")
+    rbox(K, (0.62, 0, 0.75), (0.05, 0.05, 1.5), 0.004)
+    rbox(K, (0.62, 0, 0.008), (0.18, 0.18, 0.016), 0.003)
+    K.mat("zinc")
+    for z in (0.62, 1.36):
+        torus(K, (0.55, 0, z), Z, 0.027, 0.005, 14, 5)
+        rbox(K, (0.585, 0, z), (0.03, 0.06, 0.03), 0.003)
+    corner_screws(K, (0.62, 0, 0.016), X * 0.065, Y * 0.065, Z, 0.02)
+
+
+@part
+def tk_vessel(K):
+    """Cream upright vessel, 1.2 m wide and 5.1 m high, on three legs, with its outlet over the top and down."""
+    r, m = 0.6, "tkIvory"
+    head = oval(r, 0.3, 9)
+    foot = [(0.7 + d, q) for d, q in head[:-1]]
+    s = standing(
+        K,
+        m,
+        r,
+        foot,
+        (1.0, 4.8),
+        closed(head, 4.8),
+        joints(1.0, 4.8, 1.9),
+        weather(15, 5, 0.62, 0.4),
+        n=44,
+        seed=5,
+    )
+    for i in range(12):
+        s.runs(K, 4.6 - 0.25 * i, 0.55 * i + 0.2, 0.0, 0.9, 1, i, "tkSoot", 0.006)
+    for i in range(3):
+        a = 2.1 * i + 0.4
+        o, t = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
+        K.mat(m)
+        rib(
+            K,
+            [
+                o * (r + 0.008) + t * y + Z * z
+                for y, z in ((-0.12, 0.85), (0.12, 0.85), (0.12, 1.55), (-0.12, 1.55))
+            ],
+            0.014,
+            o,
+        )
+        K.mat("steelD")
+        steelwork.angle(K, o * (r + 0.02) + Z * 0.02, o * (r + 0.02) + Z * 1.45, 0.09, 0.009, o)
+        rbox(K, o * (r + 0.04) + Z * 0.01, (0.22, 0.22, 0.018), 0.003)
+        K.mat("zinc")
+        for j in (-0.07, 0.07):
+            nut(K, o * (r + 0.055) + t * j + Z * 0.019, Z, 0.03, 0.8)
+    K.mat("tkBare")
+    inside(K, parts.flange, (0, 0, 5.2), Z, X, 0.22, m="tkBare", bolts=8)
+    spool(
+        K,
+        [(0, 0, 5.06), (0, 0, 5.42), (0.85, 0, 5.42), (0.85, 0, 0.45), (0.85, 0.35, 0.45)],
+        0.05,
+        "tkBare",
+        0.14,
+        16,
+    )
+    inside(K, parts.gate_valve, (0.85, 0, 1.2), Z, (1, 0, 0), 0.5)
+    inside(K, parts.blind, (0.85, 0.35, 0.45), Y, Z, 0.2, m="tkBare", bolts=8)
+    K.mat("zinc")
+    for z in (2.3, 4.0):
+        rbox(K, (0.71, 0, z), (0.24, 0.05, 0.04), 0.004)
+        torus(K, (0.85, 0, z), Z, 0.056, 0.006, 20, 6)
+    with local(K, s.at(4.2, -1.3), x=Z, z=s.out(-1.3)):
+        tk_port.draw(K, m=m)
+    with local(K, s.at(2.1, -1.57), x=np.cross(Z, s.out(-1.57)), z=s.out(-1.57)):
+        parts.nameplate.draw(K, m)
+    a = -2.6
+    with local(K, s.at(1.9, a, 0.35), x=np.cross(s.out(a), Z), z=Z):
+        parts.level_gauge.draw(K, h=1.6)
