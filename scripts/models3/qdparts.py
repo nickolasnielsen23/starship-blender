@@ -537,7 +537,7 @@ def qd_plate(K):
     K.mat("zinc")
     for p in along(grown(PLATE, 0.014), 0.07):
         nut(K, (-0.05, *p), -X, 0.017, 0.4)
-    # purge boot round the edge: clamping strip, folds of cloth pressed together, rubber lip on the booster's plate
+    # purge boot round the edge: clamping strip, folds of cloth pressed together, rubber lip
     K.mat("steel")
     skirt(K, [(0.0, grown(PLATE, 0.012)), (0.012, grown(PLATE, 0.012)), (0.012, grown(PLATE, -0.004))])
     K.mat("qdBoot")
