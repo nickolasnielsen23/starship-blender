@@ -10,9 +10,9 @@ import math
 import numpy as np
 
 from kit import COL, V, unit
-from parts import X, Y, Z, bent, corner_screws, nut, part, plate, rbox, screws, studs, torus, turn
+from parts import X, Y, Z, bent, corner_screws, nut, part, plate, rbox, screws, torus, turn
 
-COL["fins"] = (0.56, 0.57, 0.53)  # weathered aluminium fins of the vaporisers
+COL["fins"] = (0.45, 0.43, 0.385)  # weathered aluminium fins of the vaporisers
 
 
 def angle(K, p, q, w=0.08, t=0.008, a=None):
@@ -261,12 +261,18 @@ def grating(K, a=1.0, b=1.0, m="steel"):
 # ---- vaporisers
 
 
+def plain_nut(K, p, d, w):
+    """Nut with the end of its bolt as one stepped block: for bolts that are used by the hundred."""
+    turn(K, [(0, w * 0.58), (w * 0.8, w * 0.58), (w * 0.82, w * 0.3), (w * 1.2, w * 0.3)], p, d, 6)
+
+
 @part
 def vaporiser(K, w=2.5, d=2.25, h=14.7, foot=2.6, nx=10, ny=9, braced=4):
     """Ambient vaporiser: nx rows of ny upright finned tubes in a bolted angle frame. Origin on the ground
     in the middle, w along x, d along y, top at h, fins from foot up. Each row is one serpentine along y
     with return bends above and below; the rows start at a cold header on the -y side and end at a warm
-    header on the +y side, both flanged towards +x. braced = panels with crossed braces, from below."""
+    header on the +y side, both flanged towards +x. braced = how many of the three tall panels of each side
+    have crossed braces, from below."""
     base = 0.35
     K.mat("concL")
     rbox(K, (0, 0, base / 2 - 0.05), (w + 0.7, d + 0.7, base + 0.1), 0.03)
@@ -281,7 +287,8 @@ def vaporiser(K, w=2.5, d=2.25, h=14.7, foot=2.6, nx=10, ny=9, braced=4):
         a = math.pi * i / 4
         e, f = V(math.cos(a), math.sin(a)), V(-math.sin(a), math.cos(a))
         rr = tip * (1.0 if i % 2 == 0 else 1.08)
-        star += [e * root - f * half * 2, e * rr - f * half, e * rr + f * half, e * root + f * half * 2]
+        g = V(math.cos(a + math.pi / 8), math.sin(a + math.pi / 8))
+        star += [e * rr - f * half, e * rr + f * half, g * root]  # two fins share the point between them
     n = len(star)
     K.mat("fins")
     for x in xs:
@@ -303,11 +310,11 @@ def vaporiser(K, w=2.5, d=2.25, h=14.7, foot=2.6, nx=10, ny=9, braced=4):
             y0, y1, r = ys[j], ys[j + 1], py / 2
             arc = [
                 (x, (y0 + y1) / 2 - r * math.cos(t), z + s * (0.10 + r * math.sin(t)))
-                for t in np.linspace(0, math.pi, 7)
+                for t in np.linspace(0, math.pi, 6)
             ]
-            bent(K, [(x, y0, z - s * 0.02), *arc, (x, y1, z - s * 0.02)], 0.026, 0.026, 8, 1)
+            bent(K, [(x, y0, z - s * 0.02), *arc, (x, y1, z - s * 0.02)], 0.026, 0.026, 6, 1)
             for y in (y0, y1):
-                turn(K, [(0.0, 0.034), (0.05, 0.034), (0.055, 0.028)], (x, y, z), Z * s, 8)
+                turn(K, [(0.0, 0.036), (0.05, 0.036), (0.052, 0.026)], (x, y, z), Z * s, 6)
         cold, warm = foot - 0.38, (foot - 0.38 if ny % 2 == 0 else top + 0.22)
         bent(
             K,
@@ -347,10 +354,18 @@ def vaporiser(K, w=2.5, d=2.25, h=14.7, foot=2.6, nx=10, ny=9, braced=4):
             24,
         )
         K.mat("zinc")
-        studs(K, (w / 2 + 0.228, y, z), X, 0.125, 8, 0.028, 0.026)
+        for i in range(8):
+            a = math.pi * (i + 0.5) / 4
+            for s in (-1, 1):
+                plain_nut(
+                    K,
+                    (w / 2 + 0.228 + s * 0.028, y + 0.125 * math.cos(a), z + 0.125 * math.sin(a)),
+                    X * s,
+                    0.028,
+                )
         K.mat("steel")
         for x in (-w * 0.3, w * 0.3):  # U-bolts on brackets
-            torus(K, (x, y, z), X, 0.092, 0.007, 20, 6)
+            torus(K, (x, y, z), X, 0.092, 0.007, 16, 5)
             rbox(K, (x, y - math.copysign(0.08, y), z - 0.1), (0.07, 0.24, 0.012), 0.002)
         K.mat("tubing")
     # frame: angle legs on feet, rails, crossed braces bolted where they meet, comb plates that hold the fins
@@ -360,7 +375,7 @@ def vaporiser(K, w=2.5, d=2.25, h=14.7, foot=2.6, nx=10, ny=9, braced=4):
         a = V(-math.copysign(1, x), 0, 0) if x * y > 0 else V(0, -math.copysign(1, y), 0)
         angle(K, (x, y, base + 0.03), (x, y, h - 0.2), 0.13, 0.012, a)
         rbox(K, (x * 0.985, y * 0.985, base + 0.045), (0.3, 0.3, 0.025), 0.003)
-    levels = np.linspace(foot + 0.12, h - 0.32, 5)
+    levels = np.linspace(foot + 0.12, h - 0.32, 4)
     for k in range(4):
         p, q = V(*c[k], 0), V(*c[(k + 1) % 4], 0)
         e = unit(q - p)
@@ -372,7 +387,7 @@ def vaporiser(K, w=2.5, d=2.25, h=14.7, foot=2.6, nx=10, ny=9, braced=4):
             for j in range(m + 1):  # comb plates
                 s = p + e * (0.13 + (L - 0.26) * j / m) - o * 0.05 + Z * z
                 K.beam(s - Z * 0.09, s + Z * 0.05, 0.008, 0.09, up=o)
-            if i < min(braced, 4):
+            if i < min(braced, 3):
                 z1 = levels[i + 1]
                 for a, b, off in ((p, q, 0.014), (q, p, 0.026)):
                     angle(
@@ -384,7 +399,7 @@ def vaporiser(K, w=2.5, d=2.25, h=14.7, foot=2.6, nx=10, ny=9, braced=4):
                         o,
                     )
                 K.mat("zinc")
-                nut(K, (p + q) / 2 + o * 0.036 + Z * ((z + z1) / 2 - 0.035), o, 0.034, 0.4)
+                plain_nut(K, (p + q) / 2 + o * 0.036 + Z * ((z + z1) / 2 - 0.035), o, 0.036)
                 K.mat("alu")
         for a, b in ((p, q), (q, p)):  # raking struts below the fins
             angle(
@@ -407,7 +422,7 @@ def vaporiser(K, w=2.5, d=2.25, h=14.7, foot=2.6, nx=10, ny=9, braced=4):
                 )
                 K.mat("zinc")
                 for i, j in ((-0.07, -0.08), (-0.07, 0.08), (0.06, 0.0)):
-                    nut(K, g + e * s * i + Z * j + o * 0.009, o, 0.03, 0.35)
+                    plain_nut(K, g + e * s * i + Z * j + o * 0.009, o, 0.032)
                 K.mat("alu")
     for x, y in c:  # lifting eyes on the legs
         rbox(K, (x * 0.97, y * 0.97, h - 0.12), (0.014, 0.12, 0.2), 0.003)
@@ -415,7 +430,7 @@ def vaporiser(K, w=2.5, d=2.25, h=14.7, foot=2.6, nx=10, ny=9, braced=4):
     K.mat("zinc")
     for x, y in c:
         for i, j in ((-0.1, 0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, -0.1)):
-            nut(K, (x * 0.985 + i, y * 0.985 + j, base + 0.058), Z, 0.036, 0.8)
+            plain_nut(K, (x * 0.985 + i, y * 0.985 + j, base + 0.058), Z, 0.04)
     K.mat("tubing")
     plate(K, (w * 0.22, -d / 2 - 0.03, 1.75), X * 0.16, Z * 0.11, -Y, 0.004)
     K.mat("zinc")
