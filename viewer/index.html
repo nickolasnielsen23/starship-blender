@@ -18,6 +18,7 @@
 <link rel="modulepreload" href="./fly.js">
 <link rel="modulepreload" href="./walk.js">
 <link rel="modulepreload" href="./run.js">
+<link rel="modulepreload" href="./solid.js">
 <link rel="preload" as="fetch" crossorigin href="w3.json">
 <link rel="preload" as="fetch" crossorigin href="w3_pad.glb">
 <style>
@@ -55,6 +56,8 @@
   #status { margin-top: auto; padding: 4px 8px; }
   #ui > #speed { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 6px;
                  background: rgba(0, 0, 0, .5); font-size: 20px; font-variant-numeric: tabular-nums; pointer-events: none; }
+  #ui > #thumbs { position: absolute; right: 12px; bottom: 48px; display: flex; gap: 14px; }
+  #ui #thumbs button { width: 74px; height: 74px; border-radius: 50%; background: rgba(0, 0, 0, .45); touch-action: none; user-select: none; -webkit-user-select: none; }
   #ui #exit { margin-left: 6px; padding: 2px 8px; background: rgba(255, 255, 255, .14); }
 </style>
 </head>
@@ -77,6 +80,8 @@
     <label><input type="checkbox" id="vary" checked> Weathering</label>
     <label><input type="checkbox" id="wire"> Wireframe</label>
     <label>Lens angle: <span id="lenslabel"></span>° <input type="range" id="lens" min="5" max="90" step="0.5"></label>
+    <label>Mouse speed: <span id="mouselabel"></span> <input type="range" id="mouse" min="0.2" max="4" step="0.05"></label>
+    <label>Lens angle when running: <span id="runlenslabel"></span>° <input type="range" id="runlens" min="50" max="90" step="1"></label>
     <label id="vidrow" hidden>Video frame 1 overlay <input type="range" id="vid" min="0" max="1" step="0.05" value="0"></label>
     <h3>Models</h3>
     <div id="groups"></div>
@@ -107,11 +112,20 @@
       </table>
       <h3>Run, as in a game</h3>
       <table>
-        <tr><td>W A S D</td><td>Run</td></tr>
-        <tr><td>Space</td><td>Jump. Hold it to keep hopping, which keeps your speed</td></tr>
-        <tr><td>Shift, C</td><td>Slide when fast, duck when slow. Downhill you speed up</td></tr>
-        <tr><td>A or D</td><td>In the air: turn the mouse the same way, without W, to gain speed</td></tr>
+        <tr><td>W A S D</td><td>Run. Things up to your knees you run over, and low pipes make you duck</td></tr>
+        <tr><td>Space</td><td>Jump. Hold it to keep hopping, which keeps your speed. Jump at a railing or wall to get over it</td></tr>
+        <tr><td>Shift, C</td><td>Slide when fast, duck when slow. Downhill you speed up. Press it just before you land for a push</td></tr>
+        <tr><td>A or D</td><td>In the air: turn the mouse the same way to gain speed</td></tr>
+        <tr><td>Ladders</td><td>W up, S down, Shift to slide down, Space to jump off, A or D to step off</td></tr>
       </table>
+      <h3>Gamepad</h3>
+      <table>
+        <tr><td>Sticks</td><td>Left to move, right to look</td></tr>
+        <tr><td>A</td><td>Jump, or up when flying</td></tr>
+        <tr><td>B, left trigger</td><td>Slide, or run when walking</td></tr>
+        <tr><td>Start</td><td>Back to orbiting</td></tr>
+      </table>
+      <div>Mouse speed and lens angle are under Layers.</div>
       <h3>Shortcuts</h3>
       <table>
         <tr><td>F</td><td>Start or stop flying</td></tr>
@@ -123,6 +137,15 @@
         <tr><td>Esc</td><td>Back to orbiting, or close a panel</td></tr>
       </table>
     </div>
+    <div class="touch" hidden>
+      <h3>Walk and Run</h3>
+      <table>
+        <tr><td>Left thumb</td><td>Move</td></tr>
+        <tr><td>Right thumb</td><td>Look around</td></tr>
+        <tr><td>Jump</td><td>Hold it to keep hopping</td></tr>
+        <tr><td>Slide</td><td>Slide when fast, duck when slow</td></tr>
+      </table>
+    </div>
     <h3>This view</h3>
     <code id="coords"></code>
     <button id="copy" title="Camera, target and lens angle, as look.py and evidence.py take them">Copy view</button>
@@ -130,6 +153,7 @@
     <div>Unofficial fan model, not affiliated with SpaceX. <a href="https://github.com/CBL17/starship-blender">Source and how to help</a></div>
   </div>
   <div id="speed" hidden></div>
+  <div id="thumbs" hidden><button id="slide">Slide</button><button id="jump">Jump</button></div>
   <div id="status"><span id="statustext"></span><button id="exit" hidden>Exit</button></div>
 </div>
 <div id="loading">Loading scene…</div>
@@ -612,10 +636,28 @@ const pick = ray => ray.intersectObject(root, true).find(({ object }) => object.
 const solids = () => solidMeshes.filter(m => groupOf.get(m)?.visible);
 const fly = makeFly({ camera, controls, dom: renderer.domElement, pick, solids, lens, floor: () => floor, onChange: showMode });
 
-// Flying, walking and running need a mouse and a keyboard, so leave them out on phones
-$("fly").hidden = $("walk").hidden = $("run").hidden = PHONE;
-$("orbit").hidden = PHONE;
+// Flying needs a mouse and a keyboard, so leave it out on phones. On foot, a phone gets two buttons and the thumbs do the rest.
+$("fly").hidden = PHONE;
 document.querySelector(".flying").hidden = PHONE;
+document.querySelector(".touch").hidden = !PHONE;
+for (const [id, code] of [["jump", "Space"], ["slide", "KeyC"]]) {
+  $(id).onpointerdown = e => {
+    e.preventDefault();
+    $(id).setPointerCapture(e.pointerId);
+    fly.press(code, true);
+  };
+  $(id).onpointerup = $(id).onpointercancel = () => fly.press(code, false);
+  $(id).oncontextmenu = e => e.preventDefault();   // a long press
+}
+for (const [id, name, digits] of [["mouse", "mouse", 2], ["runlens", "lens", 0]]) {
+  const show = () => { $(`${id}label`).textContent = fly.settings[name].toFixed(digits); };
+  $(id).value = fly.settings[name];
+  $(id).oninput = e => {
+    fly.set(name, Number(e.target.value));
+    show();
+  };
+  show();
+}
 function showMode() {
   if (fly.mode) {
     focus = null;
@@ -625,12 +667,16 @@ function showMode() {
   $("orbit").setAttribute("aria-pressed", !fly.mode);
   $("exit").hidden = !fly.mode;
   $("speed").hidden = fly.mode !== "run";
+  $("thumbs").hidden = !PHONE || !fly.mode;
+  $("slide").hidden = fly.mode !== "run";
   redraw();   // the page may be asleep
 }
 const ORBIT_HINT = PHONE ? "Drag to orbit · two fingers to pan and zoom" : "Drag to orbit · right-drag to pan · scroll to zoom · double-click to focus";
 const statusText = () => {
+  if (PHONE && fly.mode) return "Left thumb to move · right thumb to look";
   const look = fly.locked ? "" : "drag to look · ";
   if (fly.mode === "walk") return `Walking · WASD to move · hold Shift to run · Space to jump · ${look}Esc to exit`;
+  if (fly.climbing) return "On a ladder · W up · S down · Shift to slide down · Space to jump off · A or D to step off";
   if (fly.mode === "run") return `Running · WASD to move · hold Space to hop · Shift or C to slide · ${look}Esc to exit`;
   if (fly.mode === "fly") return `Flying at ${fly.speed.toFixed(0)} m/s · WASD to move · Space/Shift for up/down · ${look}scroll for speed · Esc to exit`;
   return ORBIT_HINT;
@@ -671,8 +717,8 @@ for (const [name, view] of Object.entries(PLACES)) {
 
 $("orbit").onclick = $("exit").onclick = () => fly.stop();
 $("fly").onclick = () => fly.start();
-$("walk").onclick = () => fly.start("walk");
-$("run").onclick = () => fly.start("run");
+$("walk").onclick = () => fly.start("walk", PHONE);
+$("run").onclick = () => fly.start("run", PHONE);
 $("home").onclick = goHome;
 $("vid").oninput = () => setHome(atHome);
 $("vary").onchange = e => { varyOn.value = e.target.checked ? 1 : 0; redraw(); };
@@ -848,7 +894,7 @@ function frame(now) {
     lastT = performance.now();
     history.replaceState(null, "", h);
   }
-  if (!moving && now - Math.max(lastDraw, lastEvent) > SLEEP) { cancelAnimationFrame(loop); loop = 0; }
+  if (!moving && !fly.awake && now - Math.max(lastDraw, lastEvent) > SLEEP) { cancelAnimationFrame(loop); loop = 0; }
 }
 // Even a loop that draws nothing keeps the whole browser busy, so it stops after a quiet second and any input restarts it.
 function wake() {
@@ -857,7 +903,7 @@ function wake() {
   fly.resume();
   loop = requestAnimationFrame(frame);
 }
-for (const type of ["pointerdown", "wheel", "keydown", "click", "input", "change"]) addEventListener(type, wake, { capture: true, passive: true });
+for (const type of ["pointerdown", "wheel", "keydown", "click", "input", "change", "gamepadconnected"]) addEventListener(type, wake, { capture: true, passive: true });
 addEventListener("pointermove", e => { if (e.buttons || fly.mode) wake(); }, { capture: true, passive: true });
 wake();   // the sky, while the models load
 

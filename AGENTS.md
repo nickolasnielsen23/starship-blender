@@ -49,8 +49,10 @@ built scene only when the hash of the whole commit matches. It proves what chang
   stains and pores of slabs and walls: one formula that becomes Blender nodes and GLSL. The only images are the ones
   `textures.py` draws by code for the production site (panes, seams, slab joints).
 - Sky: `sky.py` has the clouds; `viewer/index.html` repeats its formula in GLSL, so change both together.
-- Walking: `viewer/walk.js` stands on and collides with the drawn meshes, so models need no extra data. Plant materials you walk through are in its `SOFT` list.
-  `viewer/run.js` moves the same body by the rules of a shooter (sliding, hopping); `node --test viewer/run.test.mjs` checks both in a second.
+- Walking: `viewer/solid.js` makes the drawn meshes something to stand on and bump into, so models need no extra data. Materials you pass
+  through (plants, dials, tubing) are in its `SOFT` list. A ladder can be climbed when it has 3 or more level rungs, at most 7 cm thick and 18 to 46 cm apart.
+  `viewer/walk.js` walks; `viewer/run.js` moves the same body by the rules of a shooter (sliding, hopping, vaulting), with all its numbers at the top.
+  `node --test viewer/run.test.mjs` checks them in a few seconds.
 - Effects: `effects.py` makes `GRP_effects` (vapour, spray, flame, smoke, steam) as procedural volumes. The `AMOUNT` and `WHERE` tables
   hold the key frames; those at 1, 150, 300, 500 and 700 were read off the video, the rest are guesses. EEVEE's volumes throw no shadow
   on surfaces, so invisible `fx_shadow_*` balls at the same places do. Off by default: only `look.py` adds it, for `frame=` views;

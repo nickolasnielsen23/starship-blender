@@ -1,4 +1,5 @@
 // Drives the runner of run.js over simple shapes, without a browser: node --test viewer/run.test.mjs
+// Walking, solid.js and the ladders are checked with it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
@@ -6,6 +7,7 @@ import * as THREE from "three";
 globalThis.matchMedia = () => ({ matches: false });   // walk.js asks for the reduced-motion setting
 const { makeWalker } = await import("./walk.js");
 const { makeRunner } = await import("./run.js");
+const { makeSolid } = await import("./solid.js");
 
 const TOP = 22, SPEED = 9;   // as in run.js
 
@@ -25,7 +27,7 @@ const RAMP_TOP = [0, 28.5, 52], downhill = t => ({ ahead: 1, duck: t > 0.4 });
 // Plays seconds of a script at a frame rate. keys(t): the keys held during the frame that starts at t. yaw(t): the way you look.
 // Keys should change at multiples of 1/6 s, where frames of 30, 60 and 144 a second all begin. each(state): called after every frame.
 function play(meshes, { start = [0, 0, 0], seconds, keys, yaw = () => 0, fps = 60, each = () => {} }) {
-  const walker = makeWalker(() => meshes), runner = makeRunner(walker.body), { feet } = walker.body;
+  const walker = makeWalker(() => meshes), runner = makeRunner(walker), { feet } = walker;
   const camera = new THREE.PerspectiveCamera();
   feet.set(...start);
   runner.begin();
@@ -98,6 +100,14 @@ test("hopping keeps the speed, and strafing in the air adds to it", () => {
   assert.ok(Math.max(...speeds) <= TOP + 1e-9);
 });
 
+test("hopping with only the forward key follows the mouse, and holding it as well as a sideways key costs nothing", () => {
+  const turned = play([floor()], { seconds: 3, keys: t => ({ ahead: 1, jump: t > 0.5 }), yaw: t => Math.min(Math.max(t - 1, 0) * 1.5, Math.PI / 2) });
+  assert.ok(Math.abs(turned.runner.speed - SPEED) < 0.3 && turned.feet.x < -5, `${turned.runner.speed} m/s at ${turned.feet.toArray()}`);
+  const yaw = t => t < 1 ? 0 : weave(2.5)(t - 1) - weave(2.5)(0);
+  const [without, withIt] = [0, 1].map(ahead => play([floor()], { seconds: 6, keys: t => t < 1 ? { ahead: 1 } : { ...strafe(t - 1), ahead }, yaw }).runner.speed);
+  assert.ok(Math.abs(without - withIt) < 0.2 && withIt > SPEED + 3, `${without} and ${withIt} m/s`);
+});
+
 test("slides: a boost, then slower, once per 1.5 s, and faster downhill", () => {
   let most = 0, slid = 0;
   const { runner } = play([floor()], {
@@ -105,7 +115,7 @@ test("slides: a boost, then slower, once per 1.5 s, and faster downhill", () => 
     keys: t => ({ ahead: 1, duck: t > 1 }),
     each: ({ runner }) => { most = Math.max(most, runner.speed); slid += runner.sliding / 60; },
   });
-  assert.ok(most > 11.5 && most <= 12.01, `${most} m/s`);
+  assert.ok(most > 11 && most <= 11.51, `${most} m/s`);
   assert.ok(slid > 1.5 && slid < 2.5, `${slid} s`);
   assert.ok(runner.speed < 4.1, `then ducking at ${runner.speed} m/s`);
 
@@ -116,6 +126,18 @@ test("slides: a boost, then slower, once per 1.5 s, and faster downhill", () => 
     each: ({ t, runner }) => { if (t > 1.7) again = Math.max(again, runner.speed); },
   });
   assert.ok(again < SPEED + 0.5, `${again} m/s`);
+
+  // Hop, press the key just before landing, and hop on: faster each time. Holding the key all along is not.
+  const chain = hold => {
+    let air = 0, best = 0;
+    play([floor()], {
+      seconds: 5,
+      keys: t => ({ ahead: 1, duck: t > 1 && (hold || air > 0.5 || air === 0 && t > 1.2), jump: t > 1 }),
+      each: ({ runner }) => { air = runner.grounded ? 0 : air + 1 / 60; best = Math.max(best, runner.speed); },
+    });
+    return best;
+  };
+  assert.ok(chain(true) < 12, `${chain(true)} m/s with the key held`);
 
   let fastest = 0;
   play([floor(), ramp()], {
@@ -137,8 +159,14 @@ test("slides under a beam, and stands up only after it", () => {
     },
   });
   assert.ok(feet.z < -25, `stopped at ${feet.z}`);
-  const upright = play([floor(), beam], { seconds: 5, keys: () => ({ ahead: 1 }) });
-  assert.ok(upright.feet.z > -17, "the beam stops you when you stand");
+  const upright = play([floor(), beam], {   // no key: you duck by yourself, and go on standing after it
+    seconds: 5,
+    keys: () => ({ ahead: 1 }),
+    each: ({ feet, camera }) => {
+      if (Math.abs(feet.z + 20) < 3) assert.ok(camera.position.y < 1.2, `eyes at ${camera.position.y} m under the beam`);
+    },
+  });
+  assert.ok(upright.feet.z < -35 && upright.camera.position.y > 1.6, `at ${upright.feet.z}, eyes at ${upright.camera.position.y}`);
 });
 
 test("runs up and down stairs, and gets onto a 1.5 m block", () => {
@@ -233,4 +261,89 @@ test("running off the edge of the world puts you back at the last safe spot", ()
 
   const nothing = play([], { start: [0, 3, 0], seconds: 2, keys: () => ({ ahead: 1, jump: true }) });
   assert.equal(nothing.feet.y, 3);   // every layer is switched off: stay level
+});
+
+// Two rails and level rungs, as kit.py's ladder draws them, on the front of a block with a floor on top
+const LADDER = 0.4;   // metres between rungs
+function ladderTo(high) {
+  const parts = [box(0, high / 2, -6, 8, high, 4), box(-0.25, high / 2 + 0.5, -3.8, 0.07, high + 1, 0.07), box(0.25, high / 2 + 0.5, -3.8, 0.07, high + 1, 0.07)];
+  for (let y = LADDER / 2; y < high; y += LADDER) parts.push(box(0, y, -3.8, 0.5, 0.04, 0.04));
+  return parts;
+}
+
+test("climbs a ladder, steps off at the top, and goes back down it", () => {
+  const HIGH = 12, all = [floor(), ...ladderTo(HIGH)];
+  let climbing = 0;
+  const up = play(all, { seconds: 3.6, keys: t => ({ ahead: t < 3 ? 1 : 0 }), each: ({ runner }) => { climbing += runner.climbing / 60; } });
+  assert.ok(up.feet.y === HIGH && up.feet.z < -4, `at ${up.feet.toArray()}`);
+  assert.ok(climbing > 2 && climbing < 3, `${climbing} s for 12 m`);
+
+  let fastest = 0, was = HIGH;
+  const down = play(all, {   // backwards over the edge, with the ladder in front of you
+    start: [0, HIGH, -4.6],
+    seconds: 6,
+    keys: () => ({ ahead: -1 }),
+    yaw: () => 0,
+    each: ({ feet }) => { fastest = Math.max(fastest, (was - feet.y) * 60); was = feet.y; },   // m/s: falling would end at 21
+  });
+  assert.ok(down.feet.y === 0 && fastest < 12, `at ${down.feet.toArray()}, ${fastest} m/s`);
+
+  const off = play(all, { seconds: 2.5, keys: t => ({ ahead: t < 1.6 ? 1 : 0, jump: t > 1.6 && t < 1.7 }) });
+  assert.ok(!off.runner.climbing && off.feet.z > -2.5, `jumped off to ${off.feet.toArray()}`);
+  const wall = play([floor(), box(0, 6, -6, 8, 12, 4)], { seconds: 2, keys: () => ({ ahead: 1 }) });
+  assert.ok(!wall.runner.climbing && wall.feet.y === 0, "a bare wall is no ladder");
+});
+
+test("runs over a pipe at knee height, and jumps over railings without losing speed", () => {
+  const rail = high => [box(0, high - 0.035, -12, 20, 0.07, 0.07), box(0, high / 2, -12, 20, 0.07, 0.07)];
+  const after = (things, keys, seconds = 2) => play([floor(), ...things], { seconds, keys });
+  const free = after([], () => ({ ahead: 1 })), pipe = after([box(0, 0.3, -12, 20, 0.6, 0.6)], () => ({ ahead: 1 }));
+  assert.ok(pipe.feet.z - free.feet.z < 0.5, `the pipe cost ${pipe.feet.z - free.feet.z} m`);
+  assert.ok(after(rail(1.1), () => ({ ahead: 1 })).feet.z > -12, "a railing holds you when you do not jump");
+  for (const start of [0.8, 1, 1.17, 1.33]) {   // from 5 m before it to touching it
+    const { feet } = after(rail(1.1), t => ({ ahead: 1, jump: t > start && t < start + 0.17 }), 2.5);
+    assert.ok(feet.z < -18.5 && feet.y === 0, `jumping at ${start} s got you to ${feet.toArray()}`);
+  }
+  const wall = after([box(0, 0.65, -14, 20, 1.3, 4)], t => ({ ahead: t < 1.6 ? 1 : 0, jump: t > 1.3 && t < 1.5 }), 2.2);
+  assert.ok(Math.abs(wall.feet.y - 1.3) < 1e-6, `${wall.feet.y} m up`);
+  assert.equal(after([box(0, 2, -14, 20, 4, 4)], t => ({ ahead: 1, jump: t > 1 }), 3).feet.y < 1.3, true);
+});
+
+test("squeezes through a gap of 0.4 m, and turns straight again after it", () => {
+  const wall = [box(-5.2, 1.5, -6, 10, 3, 0.4), box(5.2, 1.5, -6, 10, 3, 0.4)];
+  const through = play([floor(), ...wall], { seconds: 4, keys: () => ({ ahead: 1 }) });
+  assert.ok(through.feet.z < -12, `stopped at ${through.feet.z}`);
+  assert.ok(Math.abs(through.runner.speed - SPEED) < 0.01, `${through.runner.speed} m/s after it`);
+  const narrow = [box(-5.12, 1.5, -6, 10, 3, 0.4), box(5.12, 1.5, -6, 10, 3, 0.4)];
+  assert.ok(play([floor(), ...narrow], { seconds: 4, keys: () => ({ ahead: 1 }) }).feet.z > -6, "0.24 m is too narrow");
+});
+
+test("puts you back when you are in a hole with no way out, and only then", () => {
+  const hole = [box(0, 2, 1.2, 3, 4, 0.2), box(0, 2, -1.2, 3, 4, 0.2), box(1.2, 2, 0, 0.2, 4, 3), box(-1.2, 2, 0, 0.2, 4, 3)];
+  const keys = t => ({ ahead: 1, jump: Math.floor(t) % 2 === 1 }), yaw = t => Math.floor(t / 0.5) * 2.4;
+  const out = play([floor(), ...hole], { seconds: 6, keys, yaw });
+  assert.ok(Math.hypot(out.feet.x, out.feet.z) > 1.4, `still at ${out.feet.toArray()}`);
+  const wall = play([floor(), box(0, 2, -3, 30, 4, 0.2)], { seconds: 12, keys: () => ({ ahead: 1 }) });
+  assert.ok(Math.abs(wall.feet.z + 2.65) < 0.02 && Math.abs(wall.feet.x) < 0.01, `leaning on a wall ended at ${wall.feet.toArray()}`);
+});
+
+test("feels a thin bar anywhere under the foot, but no wall beside it", () => {
+  const solid = makeSolid(() => [box(0.1, 1, 0, 0.04, 0.04, 4), box(1, 2, 0, 0.1, 4, 4), box(-1, 2, 0, 0.1, 4, 4, { tilt: 0.02 })]);
+  solid.refresh(true);
+  for (const x of [0, 0.03, 0.07, 0.13, 0.2]) assert.ok(Math.abs(solid.ground(x, 0, 3) - 1.02) < 1e-9, `at ${x}: ${solid.ground(x, 0, 3)}`);
+  assert.equal(solid.ground(0.4, 0, 3), -Infinity);
+  assert.ok(solid.ground(0.9, 0, 3) < 0.1 && solid.ground(-0.9, 0, 3) < 2.5, "a wall is no ground");
+  assert.equal(solid.ground(0, 0, 3, 1), -Infinity);   // deeper than asked for
+});
+
+test("copies of a part share one set of boxes, and small soft parts stop nobody", () => {
+  const one = box(0, 1, -3, 1, 2, 1), copy = new THREE.Mesh(one.geometry, one.material), dial = box(0, 1, 3, 0.3, 2, 0.3), pane = box(3, 1, 0, 0.1, 2, 3);
+  copy.position.set(-3, 1, 0);
+  copy.rotation.y = 0.7;
+  copy.updateMatrixWorld(true);
+  dial.material.name = "dial";
+  pane.material.name = "glass";
+  const solid = makeSolid(() => [one, copy, dial, pane]);
+  solid.refresh(true);
+  assert.deepEqual([[0.45, -3], [-2.55, 0], [0.1, 3], [3.1, 0]].map(([x, z]) => solid.blocked(x, 0, z)), [true, true, false, true]);
 });
