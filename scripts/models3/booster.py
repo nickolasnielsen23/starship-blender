@@ -143,6 +143,12 @@ def build():
         put(bp.bulkhead_bay, FIN_AZ + 9 + 18 * i, BULKHEAD_Z)
     for i in range(40):
         put(bp.aft_hoops, 5.5 + 9 * i, Z0)
+    for i in range(20):  # joints of the thin pipes, spare cable on the lowest
+        put(bp.hoop_union, FIN_AZ + 18 * i + 6.7, Z0)
+        if i % 3 != 1:
+            put(bp.cable_coil, FIN_AZ + 18 * i + 1.4, Z0, left=1 if i % 2 else -1)
+    for az, n in ((-82, 4), (-45, 3), (18, 5), (43, 3), (66, 4), (127, 3)):
+        put(bp.wire_box, az, Z0 + 2.42, plugs=n)
     put(bp.bulkhead_core, FIN_AZ, BULKHEAD_Z)
     for (n, o, az), number in zip(engine_frames(), SERIALS):
         raptor.engine(K, o, x=AZ(az))
@@ -154,11 +160,12 @@ def build():
         raptor.markings(K, number)
         K.frame()
 
-    # quick disconnect on both sides of the front, a round port above each
+    # quick disconnect on both sides of the front; between each and the chine next to it a round port
     for az, offset, side in QUICK_DISCONNECTS:
         e = AZ(az)
         bp.qd_box(K, V(-e[1], e[0], 0) * offset + up * QD_Z, x=e, side=side)
-        put(bp.toothed_port, az + math.degrees(offset / R), SEAM + 1.15)
+    for side in (-1, 1):
+        put(bp.toothed_port, FIN_AZ + side * 47.2, SEAM + 1.15)
     put(bp.black_mat, FIN_AZ - 107.25, SEAM - 0.07)  # seen on one side of a sister booster
 
     # four chines, symmetric about the middle fin: short pair in front, tall pair on the tower side
