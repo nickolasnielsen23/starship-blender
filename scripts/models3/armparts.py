@@ -662,3 +662,232 @@ def pipe_fork(K):
     for y in (-0.35, 0.35):
         for x in (0.05, 0.4, 0.65):
             nut(K, (x, y, 0.07), Z, 0.03, 0.4)
+
+
+# ---- cylinders that swing the catch arms
+#
+# Shapes from ground-level photos of 2026: a black head with a fork and an upright pin, a white eight-sided
+# cover of screwed plates with round hatches, a black barrel with bolted flanges, a thick bright rod, hard
+# tubes to the head's lower box and hose loops in red and grey. Sizes are judged against a mechanic beside it.
+
+
+def ear(a, eye, end, w):
+    """Outline of a plate with a round eye of radius eye at the origin, 2 w wide at x = end."""
+    t = np.linspace(a, 2 * math.pi - a, 15)
+    return [(eye * math.cos(q), eye * math.sin(q)) for q in t] + [(end, -w), (end, w)]
+
+
+@part
+def catch_head(K):
+    """Root of the cylinder that swings a catch arm. Origin on its upright pin, x = towards the arm; the
+    barrel starts at x = 1.85. The machinery under the white cover is not seen in any photo."""
+    K.mat("black")
+    for s in (-1, 1):  # fork
+        K.prism(ear(0.9, 0.25, 0.36, 0.27), s * 0.25 - 0.055, s * 0.25 + 0.055)
+    prof = [(0.30, 0.1), (0.30, 0.36), (0.37, 0.36), (0.37, 0.31), (0.42, 0.31), (0.42, 0.42), (0.49, 0.42)]
+    turn(K, [*prof, (0.49, 0.36), (0.56, 0.36), (0.60, 0.46), (0.62, 0.46)], n=32)
+    turn(K, [(0.62, 0.70), (0.64, 0.73), (0.95, 0.73)], n=8)
+    for i in range(8):  # round housings on the back of the head
+        w = math.pi * (i + 0.5) / 4
+        o = V(0, math.cos(w) * 0.56, math.sin(w) * 0.56)
+        turn(K, [(0.62, 0.085), (0.56, 0.085), (0.55, 0.075), (0.55, 0.045), (0.53, 0.04)], o, X, 14)
+    K.mat("zinc")
+    screws(K, (0.42, 0, 0), -X, 0.385, 20, 0.034)
+    for i in range(8):
+        w = math.pi * (i + 0.5) / 4
+        screws(K, (0.62, math.cos(w) * 0.56, math.sin(w) * 0.56), -X, 0.105, 4, 0.02)
+    # pin with a stacked washer, a keeper plate and its screws at either end
+    K.mat("bareplate").tube((0, 0, -0.42), (0, 0, 0.42), 0.12, 20)
+    for s in (-1, 1):
+        turn(K, [(0.305, 0.18), (0.36, 0.18), (0.365, 0.165), (0.41, 0.165), (0.42, 0.15)], d=Z * s, n=20)
+        K.mat("zinc")
+        screws(K, (0, 0, s * 0.42), Z * s, 0.085, 6, 0.03)
+        K.mat("bareplate")
+    # white cover: eight sides, each a screwed plate with a round hatch, and a cone of plates to the barrel
+    r, half = 0.79, 0.79 * math.tan(math.pi / 8)
+    K.mat("white")
+    turn8(K, [(0.95, 0.6), (0.95, r), (1.60, r), (1.86, 0.53), (1.86, 0.4)])
+    for i in range(8):
+        w = math.pi * i / 4
+        d, u = V(0, math.cos(w), math.sin(w)), V(0, -math.sin(w), math.cos(w))
+        c = X * 1.275 + d * r
+        K.mat("white")
+        plate(K, c, X * 0.305, u * (half - 0.025), d, 0.012)
+        turn(K, [(0.012, 0.2), (0.02, 0.2), (0.024, 0.19)], c, d, 24)
+        bent(K, [c + X * 0.09 + d * q for q in (0.02, 0.07)] + [c - X * 0.09 + d * 0.07], 0.009, 0.02, 6)
+        K.tube(c - X * 0.09 + d * 0.07, c - X * 0.09 + d * 0.02, 0.009, 6)
+        K.mat("dark")
+        turn(K, [(0.012, 0.035), (0.016, 0.035)], c + X * 0.2 + u * half * 0.55, d, 12)
+        K.mat("zinc")
+        screws(K, c + d * 0.02, d, 0.175, 6, 0.018)
+        for e in (-1, 1):
+            for a in (-0.27, 0, 0.27):
+                turn(K, [(0.012, 0.016), (0.024, 0.016)], c + X * a + u * e * (half - 0.06), d, 6)
+            turn(K, [(0, 0.016), (0.012, 0.016)], X * 1.72 + d * 0.672 + u * e * 0.17, d + X, 6)
+    # box under the cover where the hydraulic lines go in
+    K.mat("white")
+    q = [(0.97, -0.72), (1.58, -0.72), (1.40, -1.06), (0.97, -1.06)]
+    v = [V(x, y, z) for y in (-0.5, 0.12) for x, z in q]
+    K.hexa([v[3], v[2], v[6], v[7], v[0], v[1], v[5], v[4]])
+    K.mat("zinc")
+    for x in (1.04, 1.2, 1.34):
+        for z in (-0.84, -1.01):
+            for y, d in ((-0.5, -Y), (0.12, Y)):
+                turn(K, [(0, 0.016), (0.012, 0.016)], (x, y, z), d, 6)
+    # hard lines from the box back to a bulkhead with unions
+    for i in range(4):
+        y = -0.42 + 0.145 * i
+        K.mat("tubing")
+        bent(K, [(0.97, y, -0.93), (0.6, y, -0.93), (0.28, y, -0.74), (-0.1, y, -0.74)], 0.03, 0.14, 10, 4)
+        turn(K, [(0, 0.05), (0.05, 0.05)], (0.97, y, -0.93), -X, 6)
+        for x in (0.16, 0.0):
+            turn(K, [(-0.045, 0.045), (-0.005, 0.05), (0.005, 0.05), (0.045, 0.045)], (x, y, -0.74), X, 6)
+    K.mat("black")
+    rbox(K, (0.08, -0.2, -0.74), (0.03, 0.68, 0.16), 0.004)
+    for y in (-0.5, 0.1):
+        K.beam((0.08, y, -0.7), (0.62, y, -0.5), 0.05, 0.012)
+
+
+def turn8(K, prof):
+    """Eight-sided body about x with flat top and sides. prof: (x, distance of its flats from the axis)."""
+    k = 1 / math.cos(math.pi / 8)
+    v = [
+        (x, r * k * math.cos(math.pi * (i + 0.5) / 4), r * k * math.sin(math.pi * (i + 0.5) / 4))
+        for x, r in prof
+        for i in range(8)
+    ]
+    f = [
+        (j * 8 + i, j * 8 + (i + 1) % 8, j * 8 + 8 + (i + 1) % 8, j * 8 + 8 + i)
+        for j in range(len(prof) - 1)
+        for i in range(8)
+    ]
+    K.add(v, [*f, tuple(range(8)), tuple(8 * len(prof) - 8 + i for i in range(8))])
+
+
+@part
+def catch_barrel(K):
+    """Barrel of the same cylinder from x = 1.85 to its gland at x = 4.45: flanged tube with weld rings,
+    short fins below, bleed ports with a hard line between them, name plate."""
+    R = 0.34
+    K.mat("black")
+    prof = [(1.80, 0.3), (1.80, 0.47), (1.87, 0.47), (1.875, 0.46), (1.875, 0.45), (1.94, 0.45), (1.95, 0.44)]
+    prof += [(1.95, 0.37), (2.0, R), (2.7, R), (2.705, R + 0.008), (2.725, R + 0.008), (2.73, R), (3.86, R)]
+    prof += [(3.92, 0.37), (3.92, 0.475), (3.93, 0.485), (4.02, 0.485), (4.02, 0.47), (4.03, 0.47)]
+    prof += [(4.03, 0.485), (4.11, 0.485), (4.12, 0.475), (4.12, 0.40), (4.36, 0.40), (4.38, 0.385)]
+    turn(K, [*prof, (4.45, 0.385), (4.46, 0.37), (4.46, 0.28)], n=40)
+    for x in (2.95, 3.15, 3.35, 3.55, 3.75):
+        rbox(K, (x, 0, -R - 0.05), (0.016, 0.2, 0.14), 0.002)
+    for x in (2.12, 3.78):  # ports
+        rbox(K, (x, -0.12, R + 0.015), (0.13, 0.13, 0.09), 0.008)
+    K.mat("zinc")
+    for x, d, r, n in (
+        (1.80, -X, 0.43, 20),
+        (1.945, X, 0.41, 20),
+        (3.92, -X, 0.43, 28),
+        (4.12, X, 0.443, 28),
+    ):
+        screws(K, (x, 0, 0), d, r, n, 0.038)
+    screws(K, (4.46, 0, 0), X, 0.33, 14, 0.026)
+    for x in (2.12, 3.78):
+        corner_screws(K, (x, -0.12, R + 0.06), X * 0.045, Y * 0.045, Z, 0.018)
+    K.mat("tubing")
+    line(K, [(2.12, -0.12, 0.4), (2.12, -0.12, 0.47), (3.78, -0.12, 0.47), (3.78, -0.12, 0.4)], 0.016)
+    K.mat("zinc")
+    for x in (2.55, 2.95, 3.35):  # clips on small posts
+        K.beam((x, -0.12, R - 0.02), (x, -0.12, 0.445), 0.03, 0.03)
+        rbox(K, (x, -0.12, 0.47), (0.04, 0.07, 0.045), 0.005)
+    K.mat("label")
+    w = math.radians(-155)
+    for a in (-1, 1):
+        d = V(0, math.cos(w) * -a, math.sin(-w))
+        plate(K, X * 2.4 + d * (R - 0.001), X * 0.11, V(0, d[2], -d[1]) * 0.06, d, 0.004)
+
+
+@part
+def catch_rod(K, length=6.4):
+    """Bright rod of the same cylinder from the gland at x = 4.4 to its upright pin at x = length: wiper
+    ring, end collar with bolts, fork, pin with keeper plates."""
+    K.mat("rubber")
+    turn(K, [(4.45, 0.33), (4.47, 0.33), (4.50, 0.29), (4.50, 0.27)], n=32)
+    K.mat("tubing")
+    turn(K, [(4.4, 0.27), (length - 0.5, 0.27)], n=40)
+    K.mat("black")
+    prof = [(length - 0.54, 0.25), (length - 0.54, 0.36), (length - 0.53, 0.37), (length - 0.45, 0.37)]
+    turn(K, [*prof, (length - 0.44, 0.36), (length - 0.44, 0.3), (length - 0.32, 0.25)], n=32)
+    for s in (-1, 1):
+        v = [(length - x, y) for x, y in ear(0.9, 0.2, 0.36, 0.24)]
+        K.prism(v[::-1], s * 0.2 - 0.05, s * 0.2 + 0.05)
+    K.mat("zinc")
+    screws(K, (length - 0.54, 0, 0), -X, 0.32, 16, 0.032)
+    K.mat("bareplate").tube((length, 0, -0.35), (length, 0, 0.35), 0.1, 18)
+    for s in (-1, 1):
+        turn(K, [(0.25, 0.15), (0.30, 0.15), (0.31, 0.135)], (length, 0, 0), Z * s, 18)
+        K.mat("zinc")
+        screws(K, (length, 0, s * 0.35), Z * s, 0.065, 4, 0.03)
+        K.mat("bareplate")
+
+
+@part
+def pin_lug(K, reach=1.15):
+    """Lug between the ears of a fork: thick plate round the pin at the origin, two stiffening plates and a
+    foot welded to the post or tube whose axis is at x = reach."""
+    K.mat("black")
+    K.prism(ear(0.8, 0.24, reach - 0.1, 0.36), -0.13, 0.13)
+    for z in (-0.16, 0.16):
+        turn(K, [(-0.03, 0.17), (0.03, 0.17)], (0, 0, z), Z, 20)
+    if reach > 0.8:
+        for s in (-1, 1):
+            v = [V(0.36, s * 0.17, 0.12), V(reach, s * 0.17, 0.12), V(reach, s * 0.17, 0.55)]
+            for k in (1, -1):
+                p = [V(q[0], q[1], q[2] * k) for q in v]
+                o = Y * 0.018
+                K.add(
+                    [*(q - o for q in p), *(q + o for q in p)],
+                    [(0, 1, 2), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)],
+                )
+
+
+@part
+def post_manifold(K):
+    """Hydraulic block on the post beside a cylinder's root: ported block, two valves with coils, gauge
+    port, bolted back plate. Back at y = 0, faces -y; the hoses come in at the bottom, x = -0.24 to 0.24,
+    y = -0.2, z = -0.16. What it looks like is a guess: photos show only where the hoses go."""
+    K.mat("black")
+    rbox(K, (0, -0.02, 0), (0.76, 0.04, 0.5), 0.004)
+    K.mat("castG")
+    rbox(K, (0, -0.15, 0), (0.62, 0.22, 0.22), 0.01)
+    K.mat("zinc")
+    corner_screws(K, (0, -0.04, 0), X * 0.33, Z * 0.2, -Y, 0.036)
+    corner_screws(K, (0, -0.26, 0), X * 0.27, Z * 0.08, -Y, 0.024)
+    for i in range(5):
+        x = -0.24 + 0.12 * i
+        turn(K, [(0.105, 0.045), (0.16, 0.045), (0.165, 0.04)], (x, -0.2, 0), -Z, 6)
+    for x in (-0.15, 0.13):
+        K.mat("tubing")
+        rbox(K, (x, -0.31, 0.0), (0.09, 0.1, 0.1), 0.008)
+        K.mat("dark")
+        turn(K, [(0.1, 0.045), (0.105, 0.05), (0.21, 0.05), (0.215, 0.042)], (x - 0.05, -0.31, 0), X, 14)
+        rbox(K, (x + 0.09, -0.31, 0.065), (0.05, 0.05, 0.04), 0.006)
+    K.mat("tubing")
+    for i in range(4):  # hard lines on down the post, behind the hoses
+        line(K, [(-0.21 + 0.14 * i, -0.07, -0.1), (-0.21 + 0.14 * i, -0.07, -0.42)], 0.018)
+
+
+@part
+def post_lines(K, length=2.6):
+    """Four hard lines up a post with two clamps, a stretch that is repeated. The post's skin is at y = 0,
+    the lines run along z from 0 to length at y = -0.07."""
+    K.mat("tubing")
+    for i in range(4):
+        K.tube((-0.21 + 0.14 * i, -0.07, 0), (-0.21 + 0.14 * i, -0.07, length), 0.018, 10)
+        turn(K, [(0, 0.032), (0.05, 0.032)], (-0.21 + 0.14 * i, -0.07, 0.4 + 0.12 * (i % 2)), Z, 6)
+    for z in (length * 0.25, length * 0.75):
+        K.mat("black")
+        rbox(K, (0, -0.005, z), (0.6, 0.05, 0.07), 0.003)
+        K.mat("rubber")
+        for i in range(4):
+            rbox(K, (-0.21 + 0.14 * i, -0.07, z), (0.075, 0.075, 0.05), 0.006)
+        K.mat("zinc")
+        rbox(K, (0, -0.112, z), (0.56, 0.008, 0.045), 0.002)
+        for x in (-0.14, 0, 0.14):
+            nut(K, (x, -0.116, z), -Y, 0.024, 0.4)
