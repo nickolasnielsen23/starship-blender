@@ -1419,26 +1419,7 @@ def twin_tank(K, x, y):
     )
     for z in np.arange(4.0, 22, 1.5):
         K.cbox(at(4, r + 0.03, z), (0.08, 0.14, 0.05))
-    # welded lugs: pairs on the east side, two dark columns on the south side
-    for z in (21.6, 20.95, 17.5, 13.4):
-        for a in (16.5, 36.5):
-            c = V(math.cos(math.radians(a)), math.sin(math.radians(a)), 0)
-            w = V(-c[1], c[0], 0)
-            o = V(x, y, z)
-            K.mat("white").hexa(
-                [
-                    o + c * d + w * q + V(0, 0, h)
-                    for h in (-0.16, 0.16)
-                    for d, q in ((r - 0.03, -0.16), (r + 0.24, -0.16), (r + 0.24, 0.16), (r - 0.03, 0.16))
-                ]
-            )
-    K.mat("steelD")
-    for z in np.arange(8.0, 21.5, 1.45):
-        for a in (243, 258):
-            K.tube(at(a, r - 0.02, z), at(a, r + 0.07, z), 0.05, 10)
-    # flanged stub on the south side, the small pipe loop on the north side
-    K.mat("white").tube(at(270, r - 0.1, 21.3), at(270, r + 0.35, 21.3), 0.17, 18)
-    blind(K, at(270, r + 0.4, 21.3), (0, -1, 0), 0.17)
+    # the small pipe loop on the north side, the outlet elbow on the north-west
     K.mat("taupe")
     swept(
         K,
@@ -1453,10 +1434,6 @@ def twin_tank(K, x, y):
         20,
         8,
     )
-    # skirt: opening on the north-east side, outlet elbow on the north-west, manhole towards the lay-by
-    K.mat("dark").tube(at(42, r - 0.12, 1.95), at(42, r + 0.03, 1.95), 0.3, 24)
-    K.mat("flangegrey").tube(at(151, r - 0.1, PAD + 1.3), at(151, r + 0.05, PAD + 1.3), 0.62, 24)
-    K.mat("dark").tube(at(151, r - 0.1, PAD + 1.3), at(151, r + 0.07, PAD + 1.3), 0.5, 24)
     K.mat("taupe")
     swept(K, [at(115, r - 0.2, 2.9), at(115, r + 0.75, 2.9), at(115, r + 0.75, PAD)], 0.24, 0.6, 20, 8)
 

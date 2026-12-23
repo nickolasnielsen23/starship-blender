@@ -44,6 +44,7 @@ COL.update(
         "tkSoot": (0.70, 0.69, 0.66),  # thin grey lines that rain leaves on the paint
         "tkRust": (0.47, 0.27, 0.15),
         "tkTag": (0.09, 0.43, 0.30),  # tags on the valves
+        "tkTan": (0.66, 0.49, 0.25),  # name strips
         "tkBare": (0.56, 0.52, 0.46),  # dull stainless of the nozzles and expansion joints
         "tkFoam": (0.72, 0.50, 0.22),  # cut end of pipe insulation
         "brass": (0.62, 0.47, 0.20),
@@ -55,6 +56,7 @@ materials.SURF.update(
         **dict.fromkeys(("tkWhite", "tkIvory", "tkBeige", "tkLinen"), PAINT),
         "tkRun": materials.surf(0.75, 0.5, (0.10, 0.11, 0.12), 0.08, part=(0.38, 0.0)),
         "tkSoot": materials.surf(0.75, 0.5, (0.10, 0.10, 0.10), 0.08, part=(0.24, 0.0)),
+        "tkTan": materials.surf(0.55, 0.6, (0.06, 0.06, 0.06), 0.06),
         "tkTag": materials.surf(0.45, 0.6, (0.03, 0.03, 0.03), 0.05),
         "tkRust": materials.surf(0.85, 0.3, (0.25, 0.20, 0.15), 0.08, part=(0.25, 0.0)),
         "tkBare": materials.surf(
@@ -467,10 +469,14 @@ def tk_trunnion(K, m="tkWhite", R=0.2):
 
 
 @part
-def tk_burst(K, m="tkIvory"):
-    """Lift plate of the vacuum space: square pad, collar, round cover held by three clips, yellow label, wire."""
+def tk_burst(K, m="tkIvory", pad=1):
+    """Lift plate of the vacuum space: square pad, collar, round cover held by three clips, yellow label, wire.
+    pad = 0: with a round base instead, for heads."""
     K.mat(m)
-    rbox(K, (0, 0, 0.0), (0.98, 0.98, 0.05), 0.012)
+    if pad:
+        rbox(K, (0, 0, -0.03), (0.98, 0.98, 0.11), 0.012)
+    else:
+        turn(K, [(-0.12, 0.52), (0.020, 0.52), (0.026, 0.51), (0.026, 0.39)], d=Z, n=44)
     turn(K, [(0.02, 0.40), (0.035, 0.375), (0.13, 0.37)], d=Z, n=40)
     turn(
         K,
@@ -575,6 +581,16 @@ def tk_spigot(K, m="tkWhite"):
     studs(K, (0, 0, 0.648), Z, 0.172, 12, 0.052, 0.030)
     K.mat("tkRust")
     torus(K, (0, 0, 0.018), Z, 0.186, 0.005, 14, 5, 130, 230)
+
+
+@part
+def tk_hole(K, R=0.3):
+    """Opening in the skirt of an upright tank: collar with a weld, dark inside. z = outwards."""
+    K.mat("tkWhite")
+    turn(K, [(-0.10, R + 0.03), (0.07, R + 0.03), (0.075, R + 0.025), (0.075, R), (0.012, R)], d=Z, n=36)
+    torus(K, (0, 0, 0.012), Z, R + 0.035, 0.010, 36, 6)
+    K.mat("dark")
+    turn(K, [(0.030, R + 0.004), (0.031, 0.01)], d=Z, n=32)
 
 
 @part
@@ -1831,7 +1847,7 @@ def tk_stub(K, foot=0.0):
 @part
 def tk_strip(K):
     """Tan name strip stuck on a head, with marks instead of letters. z = outwards, x = up."""
-    K.mat("tkRun")
+    K.mat("tkTan")
     rbox(K, (0, 0, 0.0), (0.055, 0.42, 0.010), 0.001)
     K.mat("rubber")
     for i, w in enumerate((0.05, 0.075, 0.035, 0.06, 0.05)):
@@ -1901,7 +1917,8 @@ def long_tank(K, x, n, z, m="tkWhite", rings=False, ends=True):
                 p, o = on_head(LONG_HEAD, 0, 1, y, h)
                 tk_strap(K, p, (0, 0, 1), o)
             p, o = on_head(LONG_HEAD, 0, 1, -0.22, -1.62)
-            tk_diamond(K, p + o * 0.004, unit(np.cross(Z, o) + Z * 0.3), o, 1.1)
+            t = unit(np.cross(Z, o))
+            tk_diamond(K, p + o * 0.012, unit(t + 0.3 * np.cross(o, t)), o, 1.1)
         else:
             tk_caps(K, (0, 0, 0), m=m)
             tk_pads(K, (0, 0, 0), m=m)
@@ -2281,8 +2298,9 @@ def tk_pit(K, bank="a"):
     dirt = grime(21 if bank == "a" else 22, 0.62, 0.4)
     s = lying(K, m, 1.65, L, PIT_HEAD, 18 if bank == "a" else 12, dirt, dents=dents, seed=6, weld=0.007)
     for tip, e in ((0, 1), (-L, -1)):
+        K.mat(m)
         head_ring(K, PIT_HEAD, tip, e, 1.22)
-        head_seam(K, PIT_HEAD, tip, e, [(y, 0.35 * e) for y in np.linspace(-1.15, 1.15, 9)])
+        head_seam(K, PIT_HEAD, tip, e, [(y, 0.35 * e) for y in np.linspace(-1.15, 1.15, 33)])
         head_runs(K, PIT_HEAD, tip, e, 24, 5 + e)
     rg = np.random.default_rng(3)
     for i in range(24):
@@ -2436,7 +2454,7 @@ def pit_tank(K, p, d, z, bank, saddles, stubs, lugs, last, side, ends):
             for e in (-1, 1):
                 tk_padeye(K, **s.spot(south * q, e * 2.3))
         a, n = on_head(PIT_HEAD, south, -1, 0.0, -0.1)
-        tk_burst(K, a - n * 0.03, (0, 0, 1), n, 0.62, m="tkWhite")
+        tk_burst(K, a, (0, 0, 1), n, 0.62, m="tkWhite", pad=0)
         a, n = on_head(PIT_HEAD, south, -1, -0.75, 0.45)
         tk_nameplate(K, a, np.cross(Z, n), n)
         a, n = on_head(PIT_HEAD, south, -1, 0.72, 0.5)
@@ -2755,7 +2773,7 @@ def twin_tank(K, x, y, base):
         tk_port(K, (0.95, 0.35, h + 0.78))
         tk_collar(K, (0.35, 1.25, h + 0.75), R=0.075)
         tk_relief(K, (0.35, 1.25, h + 0.845), (1, 0.3, 0), k=0.9)
-        for a in (175, 292):  # flanged stubs high up
+        for a in (175, 288):  # flanged stubs high up
             tk_blind(K, **s.spot(h - 1.6, rad(a)), k=1.2)
         a = rad(286)
         with local(K, s.at(4.6, a, 0.006), Z, s.out(a)):
@@ -2764,7 +2782,11 @@ def twin_tank(K, x, y, base):
             parts.lifting_lug(K, **s.spot(h - 0.5, rad(35 + 90 * i)), k=1.7, m="tkWhite")
         for z in np.arange(1.2, h - 0.6, 1.3).tolist():  # feet for a ladder on the south side
             tk_padpair(K, **s.spot(z, rad(268)), gap=0.55)
-        tk_manway(K, **s.spot(1.7, rad(232)))
+        tk_manway(K, **s.spot(1.4, rad(151)))
+        tk_hole(K, **s.spot(0.65, rad(42)))
+        for z in (20.3, 19.65, 16.2, 12.1):  # pairs of tabs on the east side
+            for a in (16.5, 36.5):
+                tk_tab(K, **s.spot(z, rad(a)), k=1.7)
         tk_nameplate(K, s.at(1.75, rad(205)), np.cross(Z, s.out(rad(205))), s.out(rad(205)), 1.3)
         tk_diamond(K, s.at(3.4, rad(232), 0.004), np.cross(Z, s.out(rad(232))), s.out(rad(232)), 1.3)
         tk_vacuum(K, **s.spot(2.5, rad(300)))
@@ -2920,6 +2942,7 @@ def tk_cryo(K, tall=1):
         s.runs(
             K, q, rg.uniform(0, 6.28), 0.0, rg.uniform(0.8, 4), 1, i, "tkSoot" if i % 4 else "tkRun", 0.009
         )
+    K.mat("tkWhite")
     for a in (0.4, 2.0, 3.5, 5.1):  # seams of the bowl
         c = [V(q * math.cos(a), q * math.sin(a), z) for z, q in foot[2:]]
         bead(K, c, [unit(p * V(1, 1, 0) + Z * (p[2] - low) * 3) for p in c], 0.006)
@@ -3163,6 +3186,7 @@ def tk_small(K):
     head = dished(r, 2.5, 0.35)
     s = lying(K, m, r, L, head, 5, grime(9, 0.62, 0.4), seed=2, dents=((-7.4, 1.2, 0.4, 0.015),))
     for tip, e in ((0, 1), (-L, -1)):
+        K.mat(m)
         head_ring(K, head, tip, e, 1.2)
         head_runs(K, head, tip, e, 24, 8 + e)
     for u, z in ((0.7, -0.7), (0.0, -1.1), (-0.6, -0.6)):  # three pipes run into the north head
