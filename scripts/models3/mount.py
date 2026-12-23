@@ -649,18 +649,23 @@ def flakes(K, rg, place, lu, lv, n, groups):
     mid = [(rg.normal(0.5, 0.2) * lu, rg.uniform(0.04, 0.96) * lv, rg.random() < 0.5) for _ in range(groups)]
     share = rg.pareto(1.3, groups) + 0.3
     done = []
-    for r in np.sort(np.minimum(0.0045 * (1 - rg.random(n)) ** (-1 / 1.5), 0.072))[::-1]:
+    for r in np.sort(np.minimum(0.0045 * (1 - rg.random(n)) ** (-1 / 1.9), 0.062))[::-1]:
         x, y, streak = mid[rg.choice(groups, p=share / share.sum())]
         x += rg.normal(0, 0.55 if streak else 0.24)
         y += rg.normal(0, 0.06 if streak else 0.2)
         if any((x - a) ** 2 + (y - b) ** 2 < (1.35 * (r + c) + 0.003) ** 2 for a, b, c in done):
             continue
-        k = 34 if r > 0.026 else 24 if r > 0.011 else 9
+        k = 40 if r > 0.022 else 26 if r > 0.011 else 9
         w = np.linspace(0, 2 * math.pi, k, False)
-        e = 1 + sum(rg.uniform(-0.22, 0.22) * np.cos(j * w + rg.uniform(0, 6.3)) for j in (2, 3, 5))
-        e = r * np.clip(e + rg.uniform(-0.13, 0.13, k), 0.35, 1.3)
-        rows = [e, e + 0.0015 + 0.05 * r] if k > 9 else [e]
-        at = [place(x + h * math.cos(t), y + 0.8 * h * math.sin(t)) for h1 in rows for h, t in zip(h1, w)]
+        e = 1 + sum(
+            rg.uniform(-0.45, 0.45) / j**0.4 * np.cos(j * w + rg.uniform(0, 6.3)) for j in (2, 3, 5, 7, 11)
+        )
+        e = r * np.clip(e + rg.uniform(-0.12, 0.12, k), 0.25, 1.35)
+        turn, flat = rg.uniform(0, 3.2), rg.uniform(0.5, 1)
+        c = np.cos(w) * math.cos(turn) - np.sin(w) * flat * math.sin(turn)
+        d = np.cos(w) * math.sin(turn) + np.sin(w) * flat * math.cos(turn)
+        rows = [e, e + 0.0015 + 0.04 * r] if k > 9 else [e]
+        at = [place(x + h * f, y + h * g) for row in rows for h, f, g in zip(row, c, d)]
         if None in at or len({p[2] for p in at}) > 1:
             continue
         done.append((x, y, r))
@@ -917,7 +922,7 @@ def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
         p = a + e * (s1 + x - hs[i]) / (hs[i + 1] - hs[i]) + V(0, c, 0)
         return p, unit(np.cross(e, (0, 1, 0))), (i, c > 0)
 
-    flakes(K, rg, top, L, 2 * w2, 900, 34)
+    flakes(K, rg, top, L, 2 * w2, 1300, 40)
     for sg in (-1, 1):
         wide = float(np.linalg.norm(np.subtract(*edge(n // 2, sg))))
 
@@ -930,7 +935,7 @@ def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
             e, f = (d - b, b - a) if v > u else (c - a, d - c)
             return a + e * u + f * v, unit(np.cross(e, f)) * sg, (i, v > u)
 
-        flakes(K, rg, facet, L, wide, 240, 12)
+        flakes(K, rg, facet, L, wide, 330, 14)
     K.frame((0, 0, 0), YAW)
 
     # grey underside of the casing, in the frame of the ring
