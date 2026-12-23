@@ -15,6 +15,7 @@ import numpy as np
 
 import armparts
 import parts
+import steelwork
 import tower_inside
 from kit import COL, Kit, V, unit
 
@@ -134,11 +135,10 @@ def carriage_rings(K, dz):
                 a, b = V(*half(q), 0), V(*half(e), 0)
                 d = unit(b - a)
                 n = V(-d[1], d[0], 0)
-                for z in (z0 + 0.15, z1 - 0.15):
-                    K.mat("steelD").tube(a - n * 0.16 + up * z, a + n * 0.16 + up * z, 0.3, 18)
-                    K.mat("black").tube(a - n * 0.27 + up * z, a + n * 0.27 + up * z, 0.09, 12)
-                    for o in (-0.22, 0.22):
-                        K.beam(a + n * o - d * 0.1 + up * z, b + n * o + up * z, 0.06, 0.34)
+                c = a + up * (z0 + z1) / 2
+                armparts.bogie(K, c, -d)
+                for o in (-0.31, 0.31):
+                    K.mat("black").beam(c + n * o + d * 0.2, b + n * o + up * c[2], 0.06, 0.44)
         # upper ring: grating, timber along its outer edge, railings
         z = levels[1][1] + 0.1
         for outer, inner in (box, span):
@@ -234,9 +234,11 @@ def carriage_rings(K, dz):
         K.box((x0, y0, z - 0.1), (x1, y1, z))
         for x in (x0 + 0.05, x1 - 0.05):
             for y in (y0 + 0.05, y1 - 0.05):
-                K.beam((x, y, z), (x, y, zr), 0.08)
+                if (x, y) != (6.2 - 0.05, -2.75 + 0.05):  # there the arm's cylinder is in the way
+                    K.beam((x, y, z), (x, y, zr), 0.08)
     railing(K, [(1.6, -2.7, z2), (0.5, -2.7, z2), (0.5, -1.75, z2)], 1.1, 0.9)
-    railing(K, [(5.0, -2.75, z3), (6.2, -2.75, z3), (6.2, -1.1, z3), (4.95, -1.1, z3)], 1.1, 0.9)
+    railing(K, [(5.0, -2.75, z3), (6.2, -2.75, z3)], 1.1, 0.9)
+    railing(K, [(6.2, -1.75, z3), (6.2, -1.1, z3), (4.95, -1.1, z3)], 1.1, 0.9)
     K.stair((1.6, -2.25, z2), (4.95, -2.25, z3), 0.8)
     K.ladder((0.7, -2.6, z2), zr - z2, 0.45)
     for y in (-2.62, -1.88):  # lattice under the flight
@@ -329,23 +331,33 @@ def carriage(K, dz, arms=ARMS):
     hoist(K, dz)
     post = V(*HINGE, dz)
     K.mat("black").tube(post + up * 13.3, post + up * 31.2, 0.45, 24)
-    for z in (13.6, 15.4, 28.6, 30.6):
-        K.tube(post + up * (z - 0.25), post + up * (z + 0.25), 0.62, 24)
-        K.mat("steelD").bolts(post + up * z, up, 0.55, 16, 0.26, 0.06)
-        K.mat("black")
+    for z in (13.6, 14.5, 28.12, 31.3):
+        armparts.post_bearing(K, post + up * z, unit(V(1, -1, 0)))
     # brackets from the rings to the post, lattice between the rings beside it
     for z in (14.5, 31.1):
         for q in ((6.2, -3.0), (5.5, -1.8), (8.6, 0.2), (7.4, 0.2)):
             K.beam((*q, z + dz), post + up * z, 0.3, 0.5)
+    # lattice post on the lower ring, below the south arm's cylinder, with a railed platform on top
     lat = [V(x, y, dz) for x, y in ((6.3, -3.0), (7.7, -3.0), (7.7, -1.9), (6.3, -1.9))]
+    h = 9.7
     for i in range(4):
         a, b = lat[i], lat[(i + 1) % 4]
-        K.beam(a + up * 15.2, a + up * 30.7, 0.14)
-        for j in range(9):
-            z = 15.2 + 15.5 * j / 9
+        K.beam(a + up * 15.2, a + up * (15.2 + h), 0.14)
+        for j in range(6):
+            z = 15.2 + h * j / 6
             p, q = (a, b) if j % 2 else (b, a)
-            K.beam(p + up * z, q + up * (z + 15.5 / 9), 0.09)
+            K.beam(p + up * z, q + up * (z + h / 6), 0.09)
             K.beam(a + up * z, b + up * z, 0.09)
+        K.beam(a + up * (15.1 + h), b + up * (15.1 + h), 0.12, 0.16)
+    K.mat("steel")
+    for x in (6.27, 6.93):
+        steelwork.grating(K, (x, -3.26, 25.11 + dz), a=0.65, b=1.5)
+    edge = [V(*q, 25.05 + dz) for q in ((6.25, -3.27), (7.6, -3.27), (7.6, -1.75), (6.25, -1.75))]
+    K.mat("steel")
+    for a, b in zip(edge, [*edge[1:], edge[0]]):
+        K.beam(a, b, 0.05, 0.12)
+    way = [V(6.25, -2.75, 25.05 + dz), *edge, V(6.25, -1.8, 25.05 + dz)]
+    railing(K, [q + up * 0.05 for q in way], 1.1, 0.8)
     for s, heading in arms.items():
         K.frame(tower_to_world(V(*HINGE, 0)), YAW + heading)
         catch_arm(K, s, dz)
@@ -361,7 +373,14 @@ def catch_arm(K, s, dz):
         return V(x - HINGE[0], s * off, z + dz)
 
     def T(a, b, r, n=16):
-        K.tube(P(*a), P(*b), r, n)
+        """Tube with its doublers and girth welds; which tubes have a doubler, and where, is a guess."""
+        a, b = P(*a), P(*b)
+        K.tube(a, b, r, n)
+        long = np.linalg.norm(b - a)
+        for t in (0.24, 0.66) if long > 12 else (0.36,) if long > 5 else ():
+            armparts.tongue_sleeve(K, a + (b - a) * t, b - a, k=r / 0.36)
+        for t in (0.42, 0.84) if long > 12 else (0.68,) if long > 5 else ():
+            armparts.ring_weld(K, a + (b - a) * t, b - a, k=r / 0.36)
 
     K.mat("black")
     foot, head = (8.3, 0.0, 13.7), (8.3, 0.0, 30.4)
@@ -380,8 +399,18 @@ def catch_arm(K, s, dz):
         (hub, b1, 0.36),
     ):
         T(a, b, r, 18)
+    # hinge ears above and below the upper root tubes; the arms' ears share the post, hence the 4 mm
+    for z in (-0.42, 0.42):
+        q = P(head[0], head[1], head[2] + z * (1.01 if s > 0 else 1))
+        armparts.root_plate(K, q, (np.cos(np.pi / 4), s * np.sin(np.pi / 4), 0.054))
     # chords
     K.pipe([P(*q) for q in (west, bend, east, tip)], 0.36, 18, 1.5)
+    for x in (16.0, 19.2, 22.3, 25.4):
+        armparts.ring_weld(K, P(x, 8.2 + 0.1 * (x - 14.3) / 12.7, 30.6), k=1.0)
+    for x in (18.5, 20.6, 23.8, 25.6):
+        t = (x - b2[0]) / (b3[0] - b2[0]) if x < b3[0] else (x - b3[0]) / (b4[0] - b3[0])
+        p, q = (b2, b3) if x < b3[0] else (b3, b4)
+        armparts.ring_weld(K, P(*(V(*p) + (V(*q) - V(*p)) * t)), P(*q) - P(*p), k=0.38 / 0.36)
     T(inner, tip, 0.34, 18)
     K.pipe([P(*q) for q in (foot, b1, b2, b3, b4)], 0.38, 18, 1.5)
     # web: posts up to both chords, diagonals falling outwards
@@ -438,11 +467,20 @@ def catch_arm(K, s, dz):
 def catch_rail(K, P):
     """Rail the vehicle is caught on, along the inner edge of an arm, and its end piece with a cylinder."""
     K.mat("black")
-    K.beam(P(17.0, 4.7, 30.87), P(27.55, 4.7, 30.87), 0.48, 0.96)
+    fwd = P(1, 0, 0) - P(0, 0, 0)
+    out = P(0, 1, 0) - P(0, 0, 0)
+    face = V(out[1], -out[0], 0)  # x of the parts whose -y looks at the vehicle
+    for i in range(7):
+        armparts.rail_unit(K, P(17.78 + 1.5 * i, 4.7, 30.87), face)
     K.beam(P(27.85, 4.75, 30.8), P(30.9, 4.75, 30.8), 0.55, 0.85)
+    armparts.tooth_fender(K, P(30.9, 4.75, 30.8), fwd)
+    for x in (18.2, 20.2, 22.8, 24.9):  # shock absorbers under the rail's inner side
+        lo, hi = P(x, 4.42, 29.93), P(x + 1.12, 4.42, 30.29)
+        armparts.rail_damper(K, lo, hi - lo)
+        K.mat("black").beam(lo - V(0, 0, 0.02) + out * 0.07, P(x, 4.85, 30.12), 0.16, 0.16)
+        K.beam(hi - V(0, 0, 0.08), hi + V(0, 0, 0.12), 0.14, 0.2, up=out)
+    K.mat("black")
     K.tube(P(27.5, 4.7, 30.85), P(27.9, 4.7, 30.85), 0.2, 16)
-    for x in np.arange(17.6, 27.5, 1.2):
-        K.beam(P(x, 4.44, 30.42), P(x, 4.44, 31.3), 0.05, 0.08)
     for x in (17.3, 21.9, 26.9):
         for o in (-0.25, 0.25):
             K.beam(P(x + o, 4.7, 29.6), P(x + o, 4.7, 30.4), 0.08, 0.5)
@@ -451,11 +489,9 @@ def catch_rail(K, P):
                 [P(x + o + 0.04, 4.7 + e, z) for e in (-0.15, 0.15) for z in (29.8, 30.1)],
                 P(1, 0, 0) - P(0, 0, 0),
             )
-    K.mat("steelD").beam(P(17.0, 4.7, 31.36), P(27.55, 4.7, 31.36), 0.44, 0.03)
     # cylinder above the end piece, ribbed cover beside it, end block with a pale piece and two fittings
+    armparts.tip_ram(K, P(27.85, 5.25, 31.7), fwd)
     K.mat("black")
-    prof = [(0, 0.34), (0.05, 0.34), (0.05, 0.27), (0.92, 0.27), (0.92, 0.35), (1, 0.35)]
-    K.lathe(P(27.85, 5.25, 31.7), P(30.15, 5.25, 31.7), prof, 20)
     K.beam(P(27.9, 5.85, 31.2), P(29.95, 5.85, 31.2), 0.56, 0.7)
     K.beam(P(30.2, 5.55, 31.2), P(30.85, 5.55, 31.2), 0.8, 1.2)
     for x in (27.95, 29.8):
@@ -467,7 +503,7 @@ def catch_rail(K, P):
     for x in (28.0, 29.85):
         K.beam(P(x, 5.56, 31.6), P(x, 6.14, 31.6), 0.05, 0.03)
     for x in (30.4, 30.65):
-        K.tube(P(x, 5.9, 30.6), P(x, 5.9, 30.25), 0.07, 14)
+        K.beam(P(x, 5.75, 30.62), P(x, 5.75, 30.3), 0.17, 0.12)
     K.mat("white").tube(P(30.12, 5.72, 31.66), P(30.6, 5.72, 31.66), 0.16, 18)
 
 
@@ -487,7 +523,6 @@ def deck_plate(K, corners, z, P):
 def arm_walkway(K, P):
     """Way along an arm: two ribbed plates from the pulley platform, grating beside the rail, a plank floor
     with one gap, cross planks at the end, and the odd deck plates between the chords."""
-    up = V(0, 0, 1)
     deck_plate(K, [(8.95, 2.1), (10.3, 4.45), (10.85, 4.1), (9.5, 1.75)], 31.25, P)
     deck_plate(K, [(10.6, 4.25), (12.3, 5.85), (12.75, 5.35), (11.05, 3.75)], 31.2, P)
     K.mat("black")
@@ -515,7 +550,8 @@ def arm_walkway(K, P):
     for i in range(4):
         o = 6.4 + 0.13 * i
         z = 31.04 - 0.01 * i
-        end = [P(26.3, o, z), P(26.7, 6.2 + 0.07 * i, 31.25), P(30.1, 6.2 + 0.07 * i, 31.3)]
+        end = [P(26.3, o, z), P(26.7, 6.2 + 0.07 * i, 31.25), P(30.0, 6.2 + 0.07 * i, 31.3)]
+        end.append(P(30.4 + 0.07 * i, 5.9, 31.3))  # into the block at the arm's end
         K.pipe([P(12.4, o, z), *end], 0.028, 12, 4)
     K.mat("black").beam(P(26.4, 5.9, 31.12), P(26.4, 7.0, 31.12), 0.35, 0.1)
     # small railed platform hung close under the outer chord
@@ -526,9 +562,6 @@ def arm_walkway(K, P):
         K.beam(P(x, 8.83, 29.8), P(x, 8.83, 30.5), 0.06)
         K.beam(P(x, 8.3, 29.8), P(x, 8.3, 30.3), 0.06)
     K.beam(P(21.85, 8.83, 30.47), P(24.1, 8.83, 30.47), 0.05)
-    # red hose end where the pipes reach the planks
-    K.mat("red").pipe([P(12.25, 6.1, 31.35), P(12.5, 6.2, 31.42), P(12.85, 6.25, 31.3)], 0.06, 12)
-    K.mat("steel").tube(P(12.85, 6.25, 31.3), P(12.98, 6.27, 31.27) - up * 0.01, 0.075, 12)
 
 
 BARS = (14.6, 15.3, 16.1, 16.9, 17.5, 18.2, 19.0, 19.7, 20.6, 21.4, 21.9, 22.5, 23.1, 23.7, 24.2, 24.7)
@@ -596,6 +629,12 @@ def arm_trays(K, P, s):
     K.mat("steel")
     for z in np.arange(19.1, 22.7, 0.45):
         K.beam(P(26.62, 5.58, z), P(27.1, 5.58, z), 0.05, 0.05)
+    # boxes the hanging trays, the hoses on the post and the pipes by the pulley platform end in
+    K.mat("steelD")
+    for x in (21.65, 26.45):
+        K.beam(P(x - 0.32, 5.8, 23.75), P(x + 0.32, 5.8, 23.75), 0.34, 0.36)
+    K.beam(P(26.62, 5.58, 19.1), P(27.1, 5.58, 19.1), 0.2, 0.34)
+    K.beam(P(8.72, 2.8, 31.3), P(9.08, 2.4, 31.3), 0.2, 0.26)
     # frame on the chord's end
     K.beam(P(25.6, 8.95, 31.25), P(27.0, 8.95, 31.25), 0.06)
     for x in (25.65, 26.3, 26.95):
@@ -643,31 +682,45 @@ def arm_trays(K, P, s):
 
 
 def swing_cylinder(K, s, dz, heading):
-    """Hydraulic cylinder that turns a catch arm, below the walkways: white bolted cover at its root on the
-    carriage, flanged barrel, bright rod pinned to the arm"""
+    """Hydraulic cylinder that turns a catch arm, below the walkways: from a lug on the hinge post to one on
+    the arm's first web post, with its hoses, valve block and the hard lines down the hinge post. Shape from
+    ground-level photos of 2026 (armparts.py); where the lines go below the hoses is a guess."""
     up = V(0, 0, 1)
-    a = V(6.6, -2.9, 29.1 + dz) if s < 0 else V(9.0, 0.45, 29.1 + dz)
     c, t = np.cos(np.radians(heading)), np.sin(np.radians(heading))
-    u, v = 12.6 - HINGE[0], s * 5.6
-    b = V(HINGE[0] + c * u - t * v, HINGE[1] + t * u + c * v, 29.3 + dz)
-    d = unit(b - a)
-    n = unit(np.cross(d, up))
-    K.mat("black").tube(a, a + d * 3.4, 0.34, 18)
-    K.mat("steelD").tube(a + d * 3.4, b, 0.19, 16)
-    for t in (1.0, 3.3):
-        K.mat("black").tube(a + d * t, a + d * (t + 0.16), 0.5, 20)
-        K.mat("steelD").bolts(a + d * (t + 0.08), d, 0.43, 14, 0.08, 0.06)
-    an = np.radians(np.arange(-30, 211, 30))
-    ring = [n * 0.72 * np.cos(t) + up * 0.72 * np.sin(t) for t in an]
-    m = len(ring)
-    lid = [a - d * 0.55 + q for q in ring] + [a + d * 0.75 + q for q in ring]
-    K.mat("white").add(
-        lid,
-        [(i, i + 1, i + 1 + m, i + m) for i in range(m - 1)]
-        + [tuple(range(m)), tuple(range(2 * m - 1, m - 1, -1))],
-    )
-    for q in ring[1:-1]:
-        bolt_heads(K, [a + q - d * 0.42, a + q + d * 0.62], q, 0.07)
+
+    def arm(x, off, z):
+        u, v = x - HINGE[0], s * off
+        return V(HINGE[0] + c * u - t * v, HINGE[1] + t * u + c * v, z + dz)
+
+    # its pin on the post's lug; the north one stands so that the barrel clears the arm's root tube
+    root = V(7.49, -2.34, 29.1 + dz) if s < 0 else V(8.75, -0.47, 29.1 + dz)
+    web = arm(12.77, 6.34, 29.3)  # axis of the web post
+    d = unit(web - root)
+    end = web - d * 0.6
+    armparts.catch_head(K, root, d)
+    armparts.catch_barrel(K, root, d)
+    armparts.catch_rod(K, root, d, length=round(float(np.linalg.norm(end - root)), 3))
+    armparts.pin_lug(K, end, d, reach=0.6)
+    post = V(*HINGE, root[2])
+    out = unit(root - post)
+    armparts.pin_lug(K, root, -out)
+    side = np.cross(up, d)
+    along = np.cross(-out, up)
+    order = 1 if along @ side > 0 else -1
+    block = post + out * 0.44 - up * 1.75
+    armparts.post_manifold(K, block, along)
+    for i in range(3):
+        armparts.post_lines(K, block - up * (0.42 + 2.6 * (i + 1)), along, length=2.6)
+    foot = block + out * 0.06 - up * 8.35  # closed box they end in, above the root tubes
+    K.mat("steelD").beam(foot - along * 0.31, foot + along * 0.31, 0.13, 0.3)
+    head = unit(np.cross(d, np.cross(up, d)))
+    for i in range(4):
+        a = root - d * 0.1 + side * (-0.42 + 0.145 * i) - head * 0.74
+        b = block + out * 0.2 + along * order * (-0.24 + 0.12 * i) - up * 0.16
+        low = (a + b) / 2 - up * (0.62 + 0.05 * i) + out * 0.2
+        m = "sleeve" if i % 2 else "braid"
+        path = [a, a - d * 0.12 - up * 0.04, low + out * 0.12, b - up * 0.32, b]
+        armparts.hose(K, path, 0.032, m, weave=False)
 
 
 # u of the front and rear posts and of the chords' ends, depth between the two faces
