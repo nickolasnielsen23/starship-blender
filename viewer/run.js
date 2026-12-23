@@ -43,7 +43,7 @@ const STOOP = 6;             // m/s: under a low pipe, where you duck by yoursel
 const SLIM = 0.15, SQUEEZE = 3;   // metres, m/s: turned sideways, to get through a gap or between the rails of a ladder
 const CLIMB = 5, DROP = 9, KICK = 5;   // m/s: up and down a ladder, sliding down it with the duck key, and jumping off
 const TRAPPED = 3, WALLS = 4;   // seconds of trying to leave a hole with no way out, or this many of 8 directions tried twice as long, before you are put back
-const ROOM = 14, TRIES = 3;   // metres: a closed place smaller than this lets you look around, and puts you back once you ran into its walls in 3 directions
+const ROOM = 22, TRIES = 3;   // metres: a closed place smaller than this lets you look around, and puts you back once you ran into its walls in 3 directions
 const CELL = 0.15;           // metres between the places looked at for a way out
 const LOST = 0.8;            // seconds of falling with nothing below, before you are put back
 const WIDER = CALM ? 0 : 10, LEAN = CALM ? 0 : 0.02, SLIDE_LEAN = CALM ? 0 : 0.05;   // degrees of lens at full speed; radians of roll
@@ -326,17 +326,17 @@ export function makeRunner({ feet, solid }) {
         const key = `${i + di},${k + dk},${Math.round(2 * y)}`, x = spot.x + (i + di) * CELL, z = spot.z + (k + dk) * CELL;
         if (seen.has(key)) continue;
         seen.add(key);
-        const fromX = x - di * CELL, fromZ = z - dk * CELL;   // you rise here, and then go there
+        const fromX = x - di * CELL, fromZ = z - dk * CELL;   // you rise here, with nothing above you on the whole way, and then go there
         const to = [STEP, REACH, REACH + 0.9].map(reach => ground(x, z, y + reach, reach + DEEP))
-          .find(h => h > -Infinity && fits(x, Math.max(h, y), z, LOW, SLIM) && (h < y + STEP || fits(fromX, h, fromZ, LOW, SLIM)));
+          .find(h => h > -Infinity && fits(x, Math.max(h, y), z, LOW, SLIM) && (h < y + STEP || fits(fromX, y, fromZ, h - y + LOW, SLIM)));
         if (to === undefined) {
           const side = `${Math.round(2 * fromX)},${Math.round(2 * fromZ)},${Math.round(2 * y)},${di},${dk}`;   // asked once per half metre: it takes long
           if (!asked.has(side)) {
             asked.add(side);
-            if (solid.ladder(fromX, y, fromZ, di, dk)?.top > y + 1 && fits(fromX, y + 1, fromZ, LOW, SLIM)) add(i, k, y + 1);   // it may lead nowhere, so look on from higher up
+            if (solid.ladder(fromX, y, fromZ, di, dk)?.top > y + 1 && fits(fromX, y, fromZ, 1 + LOW, SLIM)) add(i, k, y + 1);   // it may lead nowhere, so look on from higher up
             if (wait) yield true;
           }
-          if (fits(x, y, z, LOW, SLIM) && ground(x, z, y) > -Infinity) return true;   // a long way down
+          if (ground(x, z, y + STEP, STEP + DEEP) === -Infinity && fits(x, y, z, LOW, SLIM) && ground(x, z, y) > -Infinity) return true;   // a long way down
           continue;
         }
         if (Math.hypot(i + di, k + dk) * CELL > far) return true;
