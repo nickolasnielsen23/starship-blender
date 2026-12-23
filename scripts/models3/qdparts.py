@@ -1,9 +1,10 @@
 """Ground-side quick disconnects and hold-down clamps of the Pad 2 launch mount, as parts (see parts.py).
 
-Read by eye from photos of April to July 2026, with the carriages outside their hoods and connected to a booster:
-the pale carriage with its windowed side plates, pivot block, S-bent tubes, slotted arms and orange hoses, the
-flanged black lines under it; the sloping shield above; the square posts, the cross beam and the flip-up cover
-with its red seals; the outline and size of the coupling plate; disc, lever and arm behind the side door.
+Read by eye from photos of April to July 2026, with the carriages outside their hoods and connected to a
+booster: the pale carriage with its windowed side plates, pivot block, S-bent tubes, slotted arms and orange
+hoses, the flanged black lines under it; the sloping shield above; the square posts, the cross beam and the
+flip-up cover with its red seals; the outline and size of the coupling plate; disc, lever and arm behind the
+side door.
 The port layout (one large, two small, three claws) is taken from the booster's half.
 GUESSED: the ground plate's own face and back (it was wrapped up), most lines and valves between the side
 plates, the slide, the drives and everything at the back of the hood.
@@ -635,7 +636,8 @@ WINDOWS = (  # centre, size, corner radius
 
 
 def latch_arm(K, s):
-    """Cast arm on the outside of a side plate with its valve block, gauge, handle and the two tubes that feed it."""
+    """Cast arm on the outside of a side plate with its valve block, gauge, handle and the two tubes that
+    feed it."""
     y = s * 0.77
     q = [
         (0.088, 0.03),
@@ -871,8 +873,8 @@ def qd_carriage(K):
 
 @part
 def qd_head(K):
-    """Head that carries the plate: two levers on stub axles in the pivot blocks, coil struts to the posts, and
-    the cover with red seals, flipped up over the plate on its two arms."""
+    """Head that carries the plate: two levers on stub axles in the pivot blocks, coil struts to the posts,
+    and the cover with red seals, flipped up over the plate on its two arms."""
     for s in (-1, 1):
         q = [
             (0.16, -0.36),
@@ -972,8 +974,8 @@ def qd_head(K):
 
 @part
 def qd_shield(K):
-    """Shield over the carriage: thick sloping roof with a bent-down lip, two cheeks with openings and an arched
-    lower edge, apron, inner beams, orange shackles."""
+    """Shield over the carriage: thick sloping roof with a bent-down lip, two cheeks with openings and an
+    arched lower edge, apron, inner beams, orange shackles."""
     slope = unit(V(1.784, 0, 0.70))
     up = unit(np.cross(slope, Y)) * -1
     up = up if up[2] > 0 else -up
@@ -1286,9 +1288,8 @@ def qd_lines(K):
             0.149,
             0.062,
         )
-        A, B = frames(q)
         K.mat("black")
-        for a, b, e in zip(q, q[1:], B[1:]):
+        for a, b in zip(q, q[1:]):
             u = np.cross(unit(b - a), Y)
             for w in (-0.055, 0.055):
                 K.beam(a + Y * w, b + Y * w, 0.012, 0.055, up=u)
@@ -1348,8 +1349,8 @@ def qd_under(K):
 
 @part
 def qd_slide(K):
-    """What stays in the hood: rails with rollers under the carriage, guide posts beside it, bracing (guessed).
-    The deck is at z = -1.05."""
+    """What stays in the hood: rails with rollers under the carriage, guide posts beside it, bracing
+    (guessed). The deck is at z = -1.05."""
     for s in (-1, 1):
         y = s * (SIDE - 0.025)
         K.mat("black")
@@ -1477,11 +1478,11 @@ def qd_door(K):
 
 @part
 def qd_clamp(K):
-    """One of the 20 hold-down clamps between the outer engines. Seen from above in the photos: two light grey
-    cheeks with stepped edges, a large hole and a chamfered nose that reaches to 3.9 m from the axis well below
-    the deck; between them a bright block with a grid of ribs, a short bar with a ball, a cross pin in the nose;
-    a flap under it, wall plates left and right. Guessed: everything below, the tongue, and that the block
-    carries the lower edge of the skirt, at z = -1.8."""
+    """One of the 20 hold-down clamps between the outer engines. Seen from above in the photos: two light
+    grey cheeks with stepped edges, a large hole and a chamfered nose that reaches to 3.9 m from the axis
+    well below the deck; between them a bright block with a grid of ribs, a short bar with a ball, a cross
+    pin in the nose; a flap under it, wall plates left and right. Guessed: everything below, the tongue, and
+    that the block carries the lower edge of the skirt, at z = -1.8."""
     # wall bracket
     K.mat("steelD")
     rbox(K, (5.755, 0, -1.95), (0.05, 0.92, 3.3), 0.008)
@@ -1816,8 +1817,8 @@ def qd_works(K):
 
 @part
 def qd_rear(K):
-    """Behind the carriage: elbow and riser of the large line down through the deck, two smaller lines beside it,
-    bracket of the drive cylinders, junction boxes on a frame (all guessed). Deck at z = -1.05."""
+    """Behind the carriage: elbow and riser of the large line down through the deck, two smaller lines beside
+    it, bracket of the drive cylinders, junction boxes on a frame (all guessed). Deck at z = -1.05."""
     K.mat("tubing")
     K.pipe([(3.13, 0, 0), (4.0, 0, 0), (4.0, 0, -1.05)], 0.17, 36, 1.5)
     for p, d in (((3.68, 0, 0), X), ((4.0, 0, -0.32), Z), ((3.30, 0, 0), X)):
@@ -1863,8 +1864,8 @@ def qd_rear(K):
 
 @part
 def ring_bay(K):
-    """Wall of the deck opening between two clamps: cream bolted plate with one rusty slot, triangular ribs over
-    the gutter at its foot (seen from above in the photos); ring main with collars, bracket and a branch
+    """Wall of the deck opening between two clamps: cream bolted plate with one rusty slot, triangular ribs
+    over the gutter at its foot (seen from above in the photos); ring main with collars, bracket and a branch
     (guessed). x = distance from the axis, z from the deck's edge."""
     K.mat("concL")
     q = rounded([(-0.40, -3.35), (0.40, -3.35), (0.40, -0.20), (-0.40, -0.20)], 0.04, 3)
@@ -2071,9 +2072,10 @@ def room(K, w):
 
 @part
 def leg_room_w(K):
-    """West room of the south legs, read from photos of May 2026: bright vertical vessel under a quilted cushion,
-    lagged cross pipe with a cushioned valve and its red drive, vent pipe, pots, black frame with clamps, tubes.
-    x = along the wall from the middle of the opening, y = into the room, z from the floor. Depths are guessed."""
+    """West room of the south legs, read from photos of May 2026: bright vertical vessel under a quilted
+    cushion, lagged cross pipe with a cushioned valve and its red drive, vent pipe, pots, black frame with
+    clamps, tubes. x = along the wall from the middle of the opening, y = into the room, z from the floor.
+    Depths are guessed."""
     room(K, 2.02)
     lagged(K, [(0.32, 1.5, 0.05), (0.32, 1.5, 2.5)], 0.335, 0.1, n=44)
     padded(K, (0.32, 1.5, 2.42), Z, 0.53, 0.54, 3)
@@ -2226,8 +2228,9 @@ def leg_room_w(K):
 
 @part
 def leg_room_e(K):
-    """East room of the south legs, read from photos of May 2026: large lagged bends, orange drive, flood lamp,
-    bolted beam, three transmitters with white cables, conduits. Axes as in leg_room_w; depths are guessed."""
+    """East room of the south legs, read from photos of May 2026: large lagged bends, orange drive, flood
+    lamp, bolted beam, three transmitters with white cables, conduits. Axes as in leg_room_w; depths are
+    guessed."""
     room(K, 2.05)
     # big bend: from the valve on the right to the left and down
     lagged(

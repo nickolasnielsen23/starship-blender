@@ -254,9 +254,9 @@ def south_face(K):
 
 
 def doors(K):
-    """The two rooms in the south legs: deep reveals, frame with a round vent, the plumbing inside and the armoured
-    leaves. They stand open, as photographed in May 2026 with a booster on the mount; the aerial photos of December
-    show them shut (OPEN = False)"""
+    """The two rooms in the south legs: deep reveals, frame with a round vent, the plumbing inside and the
+    armoured leaves. They stand open, as photographed in May 2026 with a booster on the mount; the aerial
+    photos of December show them shut (OPEN = False)"""
     dy = FS + 19.2
     for (x0, x1), sg in zip(DOORS, (-1, 1)):
         a, b = (x0 + 0.3, x1 - 0.7) if sg < 0 else (x0 + 0.36, x1 - 0.28)
@@ -533,9 +533,10 @@ WHITE_HOODS = (2, 3, 6, 7, 8, 9)
 
 
 def ring(K):
-    """20 hold-down clamps inside the deck opening at multiples of 18 degrees, lids open as in every photo with a
-    stacked booster; positions, lid outline and colours from the aerial photos. The jaws reach under a booster
-    whose lower edge is at 12.3; the wall leaves its engines 0.1 m and more (clamp details and pipes: qdparts)"""
+    """20 hold-down clamps inside the deck opening at multiples of 18 degrees, lids open as in every photo
+    with a stacked booster; positions, lid outline and colours from the aerial photos. The jaws reach under a
+    booster whose lower edge is at 12.3; the wall leaves its engines 0.1 m and more (clamp details and pipes:
+    qdparts)"""
     K.mat("steelD")
     K.lathe((0, 0, Z - 4.8), (0, 0, Z + 0.18), [(0, RH), (1, RH)], 64, False)
     K.lathe((0, 0, Z - 3.7), (0, 0, Z - 3.69), [(0, RI), (0, RH), (1, RH)], 64, False)
@@ -550,8 +551,8 @@ def ring(K):
 
 
 def belly(K, at, ends, w, wj):
-    """grey box under the east hood (shape by eye): upright front that widens to the south
-    wall along a curve, then a belly sloping back to the foot of the portal beam; wj = half width at the joint"""
+    """grey box under the east hood (shape by eye): upright front that widens to the south wall along a
+    curve, then a belly sloping back to the foot of the portal beam; wj = half width at the joint"""
     (s0, z0), (s1, z1) = ends
     x, zm = FACE + 0.02, 11.4
     south = [at(s1, -c, z) for c, z in ((w, z1), (2.1, 13.6), (2.6, 12.8), (3.05, 12.0), (3.37, zm))]
@@ -604,7 +605,8 @@ PORT = (4.86, 15.15)  # large coupling of a connected disconnect: distance from 
 
 
 def panel(K, q, t):
-    """flat or slightly twisted plate with any number of corners, counter-clockwise seen from outside; t inwards"""
+    """flat or slightly twisted plate with any number of corners, counter-clockwise seen from outside; t
+    inwards"""
     q = [V(*p) for p in q]
     n = unit(sum(np.cross(a - q[0], b - q[0]) for a, b in zip(q[1:], q[2:])))
     m = len(q)
@@ -623,8 +625,8 @@ def bead(K, pts, r=0.012, m="hoodSeam"):
 
 
 def blots(K, rg, spot, n, size, m, lift=0.004, long=1.0, keep=0.04):
-    """n irregular flat patches (rust, bare metal, peeled paint) on a surface; spot(u, v) gives point and the two
-    directions of the surface for u, v in 0..1; keep = share of v left free at both ends"""
+    """n irregular flat patches (rust, bare metal, peeled paint) on a surface; spot(u, v) gives point and the
+    two directions of the surface for u, v in 0..1; keep = share of v left free at both ends"""
     K.mat(m)
     w = np.linspace(0, 2 * math.pi, 15)[:-1]
     for _ in range(n):
@@ -639,13 +641,13 @@ def blots(K, rg, spot, n, size, m, lift=0.004, long=1.0, keep=0.04):
 
 
 def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
-    """Armoured hood of a quick disconnect on the deck and its curved casing over the edge, along an axis at angle
-    ang that passes the ring's centre at distance off, with the disconnect inside, connected to a booster.
-    s0, s1: ends of the armoured part; w0, w1, w2: half widths of its roof at the inner end, at the joint and of
-    the casing at the nose; foot: (s, z) of the casing's front foot, or None where a grey box with a sloped belly
-    hangs below the nose (east); swung: side (-1, 1) whose door stands open. One door per hood is left open so
-    that the works can be seen; with a booster on the mount both were shut in the photos.
-    Shape, seams, doors and tones from ground-level photos of April to September 2026"""
+    """Armoured hood of a quick disconnect on the deck and its curved casing over the edge, along an axis at
+    angle ang that passes the ring's centre at distance off, with the disconnect inside, connected to a
+    booster. s0, s1: ends of the armoured part; w0, w1, w2: half widths of its roof at the inner end, at the
+    joint and of the casing at the nose; foot: (s, z) of the casing's front foot, or None where a grey box
+    with a sloped belly hangs below the nose (east); swung: side (-1, 1) whose door stands open. One door per
+    hood is left open so that the works can be seen; with a booster on the mount both were shut in the
+    photos. Shape, seams, doors and tones from ground-level photos of April to September 2026"""
     a = math.radians(ang)
     d, t = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
     y = math.radians(YAW)
