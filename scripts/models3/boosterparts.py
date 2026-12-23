@@ -154,7 +154,7 @@ def ridge(K, pts, normals, w, h):
 def zigzag(K, a, z0, z1, side=1, amp=0.034, pitch=0.115, w=0.013, h=0.006):
     """Wavy weld up the hull at azimuth a, with round turns; side = -1 mirrors it."""
     n = round((z1 - z0) / pitch)
-    wave = [(k / 6, side * amp * q) for k, q in enumerate((0.0, 0.85, 1.0, 0.0, -0.85, -1.0))]
+    wave = [(k / 8, side * amp * math.sin(math.pi * k / 4)) for k in range(8)]
     pts = [(a + math.degrees(y / R), z0 + (z1 - z0) * (i + t) / n) for i in range(n) for t, y in wave]
     ridge(K, [on(q, R + 0.007, z) for q, z in pts], [on(q, 1) for q, _ in pts], w, h)
 
@@ -1339,7 +1339,7 @@ def toothed_port(K, hole=0.29):
     spots = [
         (a * 0.10 * (i - (n - 1) / 2), s * hole * u)
         for s in (-1, 1)
-        for u, n in ((2.10, 6), (2.26, 5), (2.42, 4))
+        for u, n in ((2.10, 6), (2.26, 5), (2.42, 4))[: 1 if s > 0 else 3]
         for i in range(n)
     ]
     dashes(K, spots, 0.055, 0.016, 0.004)
