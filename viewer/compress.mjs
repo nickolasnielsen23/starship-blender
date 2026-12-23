@@ -8,8 +8,8 @@ import { dedup, prune, quantize, reorder } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 
 // Positions are stored as 16-bit counts of a step: this one (m) for parts, a coarser one for meshes too wide for it, about 5 mm at 300 m.
-// Wider meshes than that (sea, beach, soil: 120 km) keep exact positions.
-const STEP = 1 / 4096;
+// Wider meshes than that (sea, beach, soil: 120 km) keep exact positions. Labels and plates lie 0.6 mm above what they are on: stay below that.
+const STEP = 1 / 2048;
 const MAX_WIDTH = 300;
 const MAX_ERROR = 0.005;
 // Their positions are only rounded, to these steps (m; x, height, z): the zeros that leaves pack well. Height is finer, to keep thin layers apart.
