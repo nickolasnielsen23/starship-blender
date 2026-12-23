@@ -702,19 +702,33 @@ def harness(K):
     sockets = [V(0.268, 0.175 + 0.027 * i, 2.09 + 0.03 * (i % 2)) for i in range(4)]
     for p in sockets:
         turn(K, [(-0.004, 0.012), (0.010, 0.012), (0.012, 0.009), (0.028, 0.009)], p, V(1, 0, 0), 8)
-    K.mat("rubber")
     ends = [bp.on(20, 0.42, 1.19), bp.on(10, 0.245, 1.672), bp.on(75, 0.42, 1.19), bp.on(55, 0.26, 1.46)]
-    for p, q in zip(sockets, ends):
+    for p, q in zip(sockets, ends):  # close to the chamber, over the rings, then down the cone
         a = math.degrees(math.atan2(q[1], q[0]))
-        r = float(np.linalg.norm(q[:2]))
-        path = [p + V(0.026, 0, 0), p + V(0.075, 0, -0.03), bp.on(0.5 * (a + 32), 0.335, 1.96)]
-        swept(
-            K,
-            [*path, bp.on(0.8 * a + 6, max(0.30, r - 0.02), 0.45 * q[2] + 1.05), q + V(0, 0, 0.05), q],
-            0.0065,
-            6,
-            4,
-        )
+        fall = [
+            (0.330, 1.965),
+            (0.302, 1.85),
+            (0.262, 1.75),
+            (0.252, 1.60),
+            (0.262, 1.46),
+            (0.300, 1.34),
+            (0.392, 1.24),
+        ]
+        fall = [(r, z) for r, z in fall if z > q[2] + 0.06]
+        turns = np.linspace(0.5 * (a + 38), a, len(fall))
+        path = [
+            p + V(0.026, 0, 0),
+            p + V(0.062, 0, -0.03),
+            *[bp.on(t, r, z) for t, (r, z) in zip(turns, fall)],
+            q,
+        ]
+        K.mat("rubber")
+        swept(K, path, 0.0065, 6, 3)
+        K.mat("zinc")
+        for i in (1, 3):
+            if i < len(fall):
+                rbox(K, tuple(bp.on(turns[i], fall[i][0] - 0.004, fall[i][1])), (0.024, 0.024, 0.014), 0.003)
+    K.mat("rubber")
     for i, p in enumerate(plugs):  # from the valves round the pump to the box
         a = math.degrees(math.atan2(p[1], p[0]))
         a1 = 48.0 if a > 0 else 400.0

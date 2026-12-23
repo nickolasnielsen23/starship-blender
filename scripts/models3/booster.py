@@ -154,11 +154,12 @@ def build():
         raptor.markings(K, number)
         K.frame()
 
-    # quick disconnect on both sides of the front, a round port above each
+    # quick disconnect on both sides of the front; between each and the chine next to it a round port
     for az, offset, side in QUICK_DISCONNECTS:
         e = AZ(az)
         bp.qd_box(K, V(-e[1], e[0], 0) * offset + up * QD_Z, x=e, side=side)
-        put(bp.toothed_port, az + math.degrees(offset / R), SEAM + 1.15)
+    for side in (-1, 1):
+        put(bp.toothed_port, FIN_AZ + side * 47.2, SEAM + 1.15)
     put(bp.black_mat, FIN_AZ - 107.25, SEAM - 0.07)  # seen on one side of a sister booster
 
     # four chines, symmetric about the middle fin: short pair in front, tall pair on the tower side

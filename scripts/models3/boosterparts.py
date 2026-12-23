@@ -20,6 +20,7 @@ COL.update(
         "boSheet": (0.74, 0.74, 0.735),  # bright sheet: clip boxes, raceway covers, chine panels, truss tubes
         "boTint": (0.56, 0.54, 0.52),  # heat tint beside a weld
         "boSpot": (0.42, 0.32, 0.25),  # spot welds
+        "boWeld": (0.25, 0.20, 0.165),  # wavy welds over the upright seams, brown from heat
         "boCopper": (0.60, 0.36, 0.24),  # copper-coloured tube ends
         "boBlack": (0.075, 0.077, 0.083),  # black painted steel fittings
         "boChine": (0.56, 0.54, 0.505),  # dull, stained sheet of the chines
@@ -38,6 +39,7 @@ materials.SURF.update(
             0.34, 1.5, (0.05, 0.05, 0.05), 0.08, metal=0.75, streak=0.05, part=(0.07, 0.02)
         ),
         "boTint": materials.surf(0.40, 0.4, (0.10, 0.12, 0.14), 0.08, metal=0.9, part=(0.06, 0.03)),
+        "boWeld": materials.surf(0.55, 0.5, (0.25, 0.22, 0.20), 0.08, metal=0.5, part=(0.30, 0.05)),
         "boSpot": materials.surf(0.60, 0.5, (0.25, 0.22, 0.20), 0.08, metal=0.4, part=(0.35, 0.05)),
         "boCopper": materials.surf(0.36, 0.5, (0.08, 0.08, 0.08), 0.08, metal=0.8, part=(0.12, 0.03)),
         "boBlack": materials.surf(0.48, 1.0, (0.14, 0.13, 0.12), 0.10, metal=0.1, part=(0.10, 0.0)),
@@ -149,12 +151,12 @@ def ridge(K, pts, normals, w, h):
     K.add(v, loops(len(P), 3, False))
 
 
-def zigzag(K, a, z0, z1, amp=0.028, pitch=0.062, w=0.012, h=0.006):
-    """Zigzag weld up the hull at azimuth a."""
-    n = 2 * round((z1 - z0) / pitch)
-    turns = [a + math.degrees((1 if i % 2 else -1) * amp / R) for i in range(n + 1)]
-    pts = [on(q, R + 0.009, z0 + (z1 - z0) * i / n) for i, q in enumerate(turns)]
-    ridge(K, pts, [on(q, 1) for q in turns], w, h)
+def zigzag(K, a, z0, z1, side=1, amp=0.034, pitch=0.115, w=0.013, h=0.006):
+    """Wavy weld up the hull at azimuth a, with round turns; side = -1 mirrors it."""
+    n = round((z1 - z0) / pitch)
+    wave = [(k / 6, side * amp * q) for k, q in enumerate((0.0, 0.85, 1.0, 0.0, -0.85, -1.0))]
+    pts = [(a + math.degrees(y / R), z0 + (z1 - z0) * (i + t) / n) for i in range(n) for t, y in wave]
+    ridge(K, [on(q, R + 0.007, z) for q, z in pts], [on(q, 1) for q, _ in pts], w, h)
 
 
 def dashes(K, spots, w, h, lift=0.003):
@@ -187,8 +189,8 @@ def pad(K, z, w, h, y=0.0, t=0.012, screw=0.016):
 @part
 def hull_ring(K):
     """One steel ring, from the weld below it (z = 0) to the next: that weld's thin bead and heat tint, 200
-    columns of spot welds, doubled next to the seams, and the ring's own upright seam under a strip held by
-    zigzag welds."""
+    columns of spot welds, doubled next to the seams, and the ring's own upright seam: a strip under two
+    wavy welds that mirror each other, short dashes between them and a denser column on each side."""
     w, tint = 0.010, 0.045
     K.mat("stainless").lathe((0, 0, tint), (0, 0, RING - tint), [(0, R), (1, R)], SIDES, False)
     K.mat("boTint")
@@ -198,25 +200,15 @@ def hull_ring(K):
     for z in (0.085, RING - 0.085):
         spots = [(1.8 * i + s * 0.26, z) for i in range(3, 199) for s in (-1, 1)]
         dashes(K, spots, 0.014, 0.034)
-    # strip over the upright seam
     K.mat("boSheet")
-    half = math.degrees(0.10 / R)
-    arc(
-        K,
-        [
-            (R - 0.004, tint + 0.01),
-            (R + 0.005, tint + 0.01),
-            (R + 0.005, RING - tint - 0.01),
-            (R - 0.004, RING - tint - 0.01),
-        ],
-        1.2 - half,
-        1.2 + half,
-        4,
-    )
-    K.mat("steelD")
+    half = math.degrees(0.115 / R)
+    lo, hi = tint + 0.01, RING - tint - 0.01
+    arc(K, [(R - 0.004, lo), (R + 0.005, lo), (R + 0.005, hi), (R - 0.004, hi)], 1.2 - half, 1.2 + half, 4)
     for s in (-1, 1):
-        zigzag(K, 1.2 + s * half * 0.86, tint + 0.02, RING - tint - 0.02)
-        dashes(K, [(1.2 + s * 0.3, 0.12 + 0.18 * i) for i in range(10)], 0.02, 0.02, 0.0065)
+        K.mat("boWeld")
+        zigzag(K, 1.2 + s * half * 0.52, lo + 0.01, hi - 0.01, s)
+        dashes(K, [(1.2 + s * 1.9, 0.12 + 0.07 * i) for i in range(24)], 0.012, 0.030)
+    dashes(K, [(1.2, 0.115 + 0.115 * i) for i in range(15)], 0.030, 0.012, 0.007)
 
 
 @part
@@ -506,7 +498,7 @@ def aft_hoops(K):
 def hoop_saddle(K):
     """What hangs on the lowest ring pipe at every engine: a band clamp, a small flanged filter on top with
     bent tubes to both sides, a three-cornered bracket with its pin below, and a feed tube with a clamped
-    valve that runs down past the engine's cover and under the hull's edge."""
+    valve that runs down beside the engine's cover into the skirt."""
     z, r, tube = LOW_PIPES[0]
     K.mat("boSheet")
     band = [(-0.03, tube + 0.002), (-0.03, tube + 0.010), (0.03, tube + 0.010), (0.03, tube + 0.002)]
@@ -554,8 +546,8 @@ def hoop_saddle(K):
     K.mat("tubing")
     path = [(r - 0.02, -0.04, low + 0.03), (r - 0.03, y + 0.05, low + 0.03), (x, y, low - 0.03), (x, y, 0.42)]
     bent(K, path, 0.013, 0.05, 10, 5)
-    path = [(x, y, 0.32), (x, y, 0.10), (x - 0.03, y + 0.03, 0.03), (x - 0.05, y + 0.05, -0.05)]
-    bent(K, [*path, (x - 0.22, y + 0.10, -0.09)], 0.013, 0.05, 10, 4)
+    bent(K, [(x, y, 0.32), (x, y, 0.20), (R - 0.02, y, 0.18)], 0.013, 0.05, 10, 5)
+    turn(K, [(0.0, 0.034), (0.010, 0.034), (0.012, 0.020), (0.022, 0.020)], (R, y, 0.18), X, 12)
     prof = [(0, 0.017), (0.012, 0.017), (0.016, 0.030), (0.062, 0.030), (0.066, 0.036), (0.082, 0.036)]
     turn(K, [*prof, (0.086, 0.022), (0.11, 0.017)], (x, y, 0.32), Z, 18)
     K.mat("steelD")
@@ -596,6 +588,9 @@ def skirt_window(K):
 ROOT, RIDGE, HALF = 4.46, 5.65, 0.5  # radius at the hull and at the ridge, half width at the hull
 
 
+RIB = 0.229  # height of one pressed rib of a chine's sides, eight to a ring
+
+
 def chine_side(s):
     """Side s of a chine: a point at (u from the hull to the ridge, height, distance off the sheet), and the
     normal."""
@@ -617,30 +612,39 @@ def root_angle(K, h):
 
 @part
 def chine_row(K, h=1.83):
-    """One ring's length of a chine: sheet pressed to slats that end in small arrow-shaped folds, bolted
-    edges on both sides, the folded ridge, and a flat strip with two rows of screws over the joint at its
-    lower end."""
+    """One ring's length of a chine: pressed sheet, eight ribs each bulging out over a shadow gap and flat
+    above, their ends folded to arrows; bolted edges on both sides, the folded ridge, and a flat strip with
+    screws over the joint at its lower end."""
     root_angle(K, h)
-    ribs = round(h / 0.13)
+    ribs = round(h / RIB)
     for s in (-1, 1):
         at, n = chine_side(s)
         K.mat("boChine")
-        v = []
-        for i in range(ribs):  # each slat stands off at its lower edge and dies away towards the next
-            for t, o in ((0.0, 0.0), (0.07, 0.016), (0.5, 0.010), (0.95, 0.001)):
+        v, tone = [], []
+        for i in range(ribs):  # each rib stands off at its lower edge and dies away towards the next
+            for t, o in (
+                (0.0, 0.0),
+                (0.045, 0.020),
+                (0.12, 0.023),
+                (0.30, 0.013),
+                (0.50, 0.004),
+                (0.52, 0.009),
+                (0.94, 0.001),
+            ):
                 z = h * (i + t) / ribs
-                v += [at(0, z), at(0.06, z), at(0.14, z, o), at(0.88, z, o), at(0.95, z), at(1, z)]
-        v += [at(u, h) for u in (0, 0.06, 0.14, 0.88, 0.95, 1)]
-        K.add(v, loops(4 * ribs + 1, 6, False))
+                v += [at(0, z), at(0.06, z), at(0.13, z, o), at(0.89, z, o), at(0.955, z), at(1, z)]
+                tone += [0.5] * 2 + [0.35 + 0.3 * ((i * 5) % 7) / 6] * 2 + [0.5] * 2
+        v += [at(u, h) for u in (0, 0.06, 0.13, 0.89, 0.955, 1)]
+        K.add(v, loops(7 * ribs + 1, 6, False), [*tone, *[0.5] * 6])
         K.mat("steelD")
         for i in range(ribs):
-            z = h * (i + 0.45) / ribs
-            for a, b in ((0.075, 0.125), (0.935, 0.885)):
-                p = [at(b, z + 0.026, 0.004), at(a, z, 0.003), at(b, z - 0.026, 0.004)]
-                ridge(K, p, [n] * 3, 0.007, 0.004)
+            z = h * (i + 0.27) / ribs
+            for a, b in ((0.070, 0.135), (0.945, 0.885)):
+                p = [at(b, z + 0.040, 0.010), at(a, z, 0.003), at(b, z - 0.040, 0.016)]
+                ridge(K, p, [n] * 3, 0.008, 0.005)
         K.mat("zinc")
-        for u in (0.028, 0.972):
-            heads(K, at(u, 0), at(u, h), n, 2 * ribs, 0.016, False)
+        for u in (0.028, 0.978):
+            heads(K, at(u, 0), at(u, h), n, 24, 0.016, False)
         joint_strip(K, at, n)
     K.mat("boPipe")
     nose = [(RIDGE - 0.055, -0.034), (RIDGE - 0.004, -0.017), (RIDGE + 0.010, 0)]
@@ -656,10 +660,10 @@ def sheet(K, pts, n, t=0.010, back=0.03):
 
 @part
 def chine_foot(K):
-    """Lower end of a chine, 0.85 m high: ribbed sides, a slanting brown underside with welded stiffeners,
-    and a bottom plate from which bent steel tubes go to the two thin ring pipes, 0.35 and 0.61 m below,
-    and taped orange cables loop back to the hull."""
-    h, x1 = 0.85, 5.05  # height; radius where the slanting underside meets the bottom
+    """Lower end of a chine, 0.85 m high: ribbed sides, a slanting dark closing plate with an uneven net of
+    stiffeners on it, and a bottom plate from which bent steel tubes go to the two thin ring pipes, 0.35 and
+    0.61 m below, and taped orange cables loop back to the hull."""
+    h, x1 = 0.85, 5.05  # height; radius where the slanting plate meets the bottom
     w = HALF * (RIDGE - x1) / (RIDGE - ROOT)
     tip = V(RIDGE, 0, h)
     toes = [V(x1, -w, 0), V(x1, w, 0)]
@@ -670,24 +674,40 @@ def chine_foot(K):
         root, up, toe = at(0, 0), at(0, h), toes[s > 0]
         K.mat("boChine")
         sheet(K, [root, toe, tip, up], n, 0.002)
-        for i in range(6):
-            z0, z1 = h * i / 6.5 + 0.02, h * (i + 0.95) / 6.5 + 0.02
-            slat(K, at, z0, z1, *((u1 + (1 - u1) * z / h) * 0.96 - 0.03 for z in (z0, z1)))
+        for i in range(4):
+            z0 = 0.02 + RIB * i * 0.88
+            z1 = z0 + RIB * 0.86
+            slat(K, at, z0, z1, *((u1 + (1 - u1) * z / h) * 0.95 - 0.045 for z in (z0, z1)))
         K.mat("zinc")
         c = (root + toe + tip + up) / 4
         for a, b, k in ((root, toe, 8), (toe, tip, 14), (up, root, 12)):
-            heads(K, a + (c - a) * 0.06 + n * 0.002, b + (c - b) * 0.06 + n * 0.002, n, k, 0.016)
+            heads(K, a + (c - a) * 0.05 + n * 0.002, b + (c - b) * 0.05 + n * 0.002, n, k, 0.016)
         K.mat("boPipe").beam(root, toe, 0.03, 0.03)
         K.beam(toe, tip, 0.024, 0.024)
-    d = unit(V(h, 0, -(RIDGE - x1)))  # outward normal of the underside
-    K.mat("boSpot")
+    d = unit(V(h, 0, -(RIDGE - x1)))  # outward normal of the closing plate
+    K.mat("steelD")
     sheet(K, [*toes, tip], d, 0.002)
-    c = sum([*toes, tip]) / 3
-    K.mat("boBlack")
-    ring = [c + (p - c) * k + d * 0.002 for p, k in ((toes[0], 0.7), (toes[1], 0.7), (tip, 0.62))]
-    for a, b in zip(ring, ring[1:] + ring[:1]):
-        bead(K, a, b, d, 0.022, 0.009)
-        bead(K, (a + b) / 2, c + d * 0.002, d, 0.018, 0.007)
+
+    def slope(u, y):  # u = 0 at the lower edge, 1 at the tip; y = -1..1 across
+        return V(x1, 0, 0) + (tip - V(x1, 0, 0)) * u + Y * y * w * (1 - u) + d * 0.002
+
+    K.mat("boPipe")
+    rows = (
+        (0.05, -0.86, 0.86),
+        (0.24, -0.84, 0.82),
+        (0.43, -0.80, 0.80),
+        (0.62, -0.74, 0.76),
+        (0.84, -0.4, 0.4),
+    )
+    for i, (u, a, b) in enumerate(rows):
+        bead(K, slope(u + 0.012 * (i % 2), a), slope(u - 0.012 * (i % 2), b), d, 0.013, 0.007)
+        if i + 1 < len(rows):
+            q, e, f = rows[i + 1]
+            splits = (
+                ((-0.25, -0.1), (0.35, 0.3)) if i == 0 else ((0.15 - 0.3 * (i % 2), -0.05 + 0.25 * (i % 2)),)
+            )
+            for y, g in ((a, e), (b, f), *splits):
+                bead(K, slope(u, y), slope(q, g), d, 0.013, 0.007)
     K.beam(*toes, 0.03, 0.03)
     K.prism([(ROOT, -HALF), (x1, -w), (x1, w), (ROOT, HALF)], -0.012, 0.004)
     nut = [(0, 0.038), (0.020, 0.038), (0.022, 0.032), (0.045, 0.032)]
@@ -695,19 +715,19 @@ def chine_foot(K):
         for k, z in ((0.0, -0.30), (0.10, -0.56)):
             p, q = V(4.60 + k, y * (1 - k), 0), y * (0.80 - 2.2 * k)
             K.mat("boPipe")
-            bent(K, [p, p - Z * 0.10, V(R + 0.12, q, -0.20), V(R + 0.12, q, z)], 0.026, 0.07, 12, 5)
-            turn(K, [(-0.05, 0.026), (-0.05, 0.034), (0, 0.034), (0.015, 0.052)], (R + 0.12, q, z), -Z, 12)
+            bent(K, [p, p - Z * 0.10, V(R + 0.15, q, -0.20), V(R + 0.15, q, z)], 0.026, 0.07, 12, 5)
+            turn(K, [(-0.05, 0.026), (-0.05, 0.034), (0, 0.034), (0.015, 0.052)], (R + 0.15, q, z), -Z, 12)
             K.mat("zinc")
             turn(K, nut, p, -Z, 6)
-    for y, sag in ((0.10, -0.33), (-0.12, -0.42)):
+    for y, sag in ((0.10, -0.33), (-0.12, -0.42)):  # kept inside r = 4.77, clear of the lids round the hull
         path = [
-            V(4.80, y, 0.01),
-            V(4.82, y, -0.12),
-            V(4.80, y + 0.06, sag + 0.06),
-            V(R + 0.22, y + 0.16, sag),
+            V(4.725, y, 0.01),
+            V(4.735, y, -0.12),
+            V(4.73, y + 0.06, sag + 0.06),
+            V(R + 0.17, y + 0.16, sag),
         ]
         path += [
-            V(R + 0.21, y + 0.26, sag + 0.10),
+            V(R + 0.17, y + 0.26, sag + 0.10),
             V(R + 0.05, y + 0.30, -0.12),
             V(R + 0.03, y + 0.30, -0.04),
         ]
@@ -717,7 +737,7 @@ def chine_foot(K):
         for a, b in zip(path[1:], path[2:]):
             turn(K, [(-0.010, 0.0145), (0.010, 0.0145)], (a + b) / 2, b - a, 8)
         K.mat("zinc")
-        turn(K, [(0, 0.030), (0.018, 0.030), (0.030, 0.020)], (4.80, y, 0), -Z, 6)
+        turn(K, [(0, 0.030), (0.018, 0.030), (0.030, 0.020)], (4.725, y, 0), -Z, 6)
 
 
 @part
@@ -727,7 +747,7 @@ def chine_head(K, low=0.17):
     h = low + 2.6
     foot, top = V(RIDGE, 0, low), V(ROOT, 0, h)
     root_angle(K, h)
-    ribs = round(h / 0.13)
+    ribs = round(h / RIB)
     for s in (-1, 1):
         at, n = chine_side(s)
         K.mat("boChine")
@@ -1302,19 +1322,27 @@ def slots(K, r, n, half, wide, off=0.0105):
 
 @part
 def toothed_port(K, hole=0.29):
-    """Large round port behind a closed dark cover: two rows of bolts, two rows of slot welds and, round
-    them, a doubler plate with a toothed edge that is welded along every tooth."""
-    toothed(K, hole * 1.02, hole * 2.12, 36, [(hole * 1.42, 16, 0.04), (hole * 1.78, 22, 0.035)])
+    """Large round port behind a closed black cover with a dense ring of bolts; round it two rows of slot
+    welds and a doubler plate whose toothed edge is welded along every tooth, more slots above and below."""
+    toothed(K, hole * 1.02, hole * 1.98, 34, [(hole * 1.38, 18, 0.04), (hole * 1.68, 24, 0.035)])
     K.mat("boTint")
     collar = [(-0.02, 1.22), (0.022, 1.22), (0.026, 1.20), (0.026, 0.98), (0.018, 0.97)]
     turn(K, [(x, hole * k) for x, k in collar], X * R, X, 44)
-    K.mat("dark")
+    K.mat("boBlack")
     turn(K, [(0.019, hole * 0.97), (0.030, hole * 0.6), (0.034, 0.001)], X * R, X, 44)
     K.mat("zinc")
-    for k in (1.05, 1.15):
-        for i in range(40):
-            t = math.pi * (i + 5 * (k > 1.1)) / 20
-            head(K, (R + 0.026, hole * k * math.cos(t), hole * k * math.sin(t)), X, 0.017)
+    for i in range(44):
+        t = math.pi * i / 22
+        head(K, (R + 0.026, hole * 1.09 * math.cos(t), hole * 1.09 * math.sin(t)), X, 0.024)
+    K.mat("boWeld")
+    a = math.degrees(1 / R)
+    spots = [
+        (a * 0.10 * (i - (n - 1) / 2), s * hole * u)
+        for s in (-1, 1)
+        for u, n in ((2.10, 6), (2.26, 5), (2.42, 4))
+        for i in range(n)
+    ]
+    dashes(K, spots, 0.055, 0.016, 0.004)
 
 
 @part
@@ -1347,17 +1375,21 @@ def exhaust_stub(K, side=1):
 def joint_strip(K, at, n):
     """Flat strip with two rows of screws over the joint at z = 0 of a chine's side."""
     K.mat("boSheet")
-    ends = ((0, -0.05), (1, -0.05), (1, 0.05), (0, 0.05))
-    K.hexa([at(u, z, o) for o in (-0.004, 0.012) for u, z in ends])
+    ends = ((0, -0.065), (1, -0.065), (1, 0.065), (0, 0.065))
+    K.hexa([at(u, z, o) for o in (-0.004, 0.022) for u, z in ends])
     K.mat("zinc")
-    for z in (-0.03, 0.03):
-        heads(K, at(0.04, z, 0.012), at(0.96, z, 0.012), n, 17, 0.013)
+    for z in (-0.042, 0.042):
+        heads(K, at(0.04, z, 0.022), at(0.96, z, 0.022), n, 14, 0.014)
 
 
 def slat(K, at, z0, z1, a, b):
-    """One slat of a chine's end pieces, from u = 0.1 to a at its lower and b at its upper edge."""
-    v = [at(0.10, z0 + 0.01, 0.018), at(a, z0 + 0.01, 0.018), at(b, z1, 0.004), at(0.10, z1, 0.004)]
-    K.add([*v, at(0.09, z0), at(a + 0.01, z0)], [(0, 1, 2, 3), (4, 5, 1, 0)])
+    """One rib of a chine's end pieces, from u = 0.1 to a at its lower and b at its upper edge."""
+    zs = ((0.045, 0.020), (0.12, 0.023), (0.30, 0.013), (0.50, 0.004), (0.52, 0.009), (0.94, 0.002))
+    v = [at(0.085, z0, -0.002), at(0.10, z0, 0.0), at(a, z0, 0.0), at(a + 0.02, z0, -0.002)]
+    for t, o in zs:
+        z, e = z0 + (z1 - z0) * t, a + (b - a) * t
+        v += [at(0.06, z, -0.002), at(0.12, z, o), at(e, z, o), at(e + 0.03, z, -0.002)]
+    K.add(v, loops(len(zs) + 1, 4, False))
 
 
 @part
