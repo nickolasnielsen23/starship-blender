@@ -26,7 +26,7 @@ materials.SURF.update(
         "bareplate": materials.surf(
             0.36, 0.7, (0.14, 0.16, 0.20), 0.12, metal=0.75, streak=0.18, part=(0.08, 0.03)
         ),
-        "braid": materials.surf(0.40, 0.3, (0.12, 0.12, 0.12), 0.08, metal=0.7, part=(0.12, 0.02)),
+        "braid": materials.surf(0.40, 0.3, (0.12, 0.12, 0.12), 0.08, metal=0.55, part=(0.42, 0.0)),
         "foil": materials.surf(0.26, 0.15, (0.10, 0.10, 0.10), 0.14, metal=0.85),
         "sleeve": materials.surf(0.62, 0.5, (0.12, 0.12, 0.12), 0.08),
     }
@@ -55,8 +55,9 @@ def smooth(pts, step):
     return np.stack([np.interp(q, s, out[:, i]) for i in range(3)], 1)
 
 
-def skin(K, path, radius, n):
-    """Tube round a dense path; radius(i, k) = its radius at ring i and corner k."""
+def skin(K, path, radius, n, woven=False):
+    """Tube round a dense path; radius(i, k) = its radius at ring i and corner k.
+    woven: light and dark corners in turn, like the strands of a braid."""
     v, f, a = [], [], None
     for i, p in enumerate(path):
         t = unit(path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)])
@@ -67,7 +68,8 @@ def skin(K, path, radius, n):
             v.append(p + (a * math.cos(w) + b * math.sin(w)) * radius(i, k))
     for j in range(len(path) - 1):
         f += [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for i in range(n)]
-    K.add(v, [*f, tuple(range(n - 1, -1, -1)), tuple((len(path) - 1) * n + i for i in range(n))])
+    tone = [float((i + k) % 2) for i in range(len(path)) for k in range(n)] if woven else None
+    K.add(v, [*f, tuple(range(n - 1, -1, -1)), tuple((len(path) - 1) * n + i for i in range(n))], tone)
 
 
 def hose(K, pts, r, m="braid", wraps=(), ends=(True, True), weave=True):
@@ -75,9 +77,9 @@ def hose(K, pts, r, m="braid", wraps=(), ends=(True, True), weave=True):
     its length: foil is crinkled, a fire sleeve is held by bands. weave = False: a smooth tube."""
     big = weave and r > 0.045
     path = smooth(pts, r * 0.42 if big else 0.06 if r < 0.04 else 0.1)
-    n = 20 if r > 0.08 else 14 if r > 0.04 else 8
+    n = 20 if r > 0.08 else 14 if r > 0.04 else 10
     K.mat(m)
-    skin(K, path, (lambda i, k: r * (0.98 + 0.06 * ((i + k) % 2))) if big else (lambda i, k: r), n)
+    skin(K, path, (lambda i, k: r * (0.97 + 0.08 * ((i + k) % 2))) if big else (lambda i, k: r), n, big)
     rg = np.random.default_rng(int(abs(pts[0][1]) * 997) + 3)
     for wm, a, b in wraps:
         q = path[round(a * (len(path) - 1)) : round(b * (len(path) - 1)) + 1]

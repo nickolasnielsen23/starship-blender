@@ -1055,7 +1055,7 @@ def hoses(K, zd, us, up, head):
                 (us + 0.95, v, zd + 1.5),
                 (us + 1.9, v, zd + 1.5),
                 (back - 0.3, y1, zd + 1.5),
-                (back + 0.04, y1, head[2] + 0.5),
+                (back - 0.005, y1, head[2] + 0.5),
             ]
             armparts.hose(K, path, r, "sleeve" if (i + g) % 4 == 1 else "braid")
         for u, z in ((us, zs + R + 0.27), (us + 0.95, zd + 1.5), (us + 1.9, zd + 1.5)):
@@ -1092,8 +1092,8 @@ def tip_apron(K, zd):
         K.beam(m, out[i + 1], 0.05)
     # small guard at each end, sloping down to the platform's railing
     for a, b, c, e in (
-        (inn[0], out[0], V(11.09, -0.92, z), V(10.02, -1.38, z)),
-        (inn[-1], out[-1], V(11.0, 1.6, z), V(10.08, 2.08, z)),
+        (inn[0], out[0], V(11.09, -0.92, z), V(9.98, -1.44, z)),
+        (inn[-1], out[-1], V(11.0, 1.6, z), V(9.98, 2.1, z)),
     ):
         for h in (0.45, 0.9):
             K.beam(a + up * h, b + up * h, 0.05)
