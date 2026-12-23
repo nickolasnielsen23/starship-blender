@@ -607,7 +607,25 @@ function listModels() {
   }
 }
 
+// The files list the places of a part's copies once per shape. Give every copy its own mesh again; the batches draw them together.
+function placeCopies(part) {
+  const lists = [];
+  part.traverse(o => { if (o.isInstancedMesh) lists.push(o); });
+  for (const list of lists) {
+    for (let i = 0; i < list.count; i++) {
+      const copy = new THREE.Mesh(list.geometry, list.material);
+      copy.name = list.name;
+      copy.matrixAutoUpdate = false;
+      list.getMatrixAt(i, copy.matrix);
+      copy.matrix.premultiply(list.matrix);
+      list.parent.add(copy);
+    }
+    list.removeFromParent();
+  }
+}
+
 function addPart(part) {
+  placeCopies(part);
   const plain = [];   // everything but the production site's textured walls and roofs
   part.traverse(o => {
     if (!o.isMesh) return;
