@@ -39,6 +39,10 @@ COL.update(
         "weathered": (0.62, 0.58, 0.53),  # bare stainless headers, paler than "taupe"
         "motorgrey": (0.29, 0.31, 0.335),  # paint of the big motors
         "hoseR": (0.52, 0.15, 0.09),  # red braided seal hoses
+        "jacket": (0.08, 0.083, 0.09),  # black jacket of insulated pipes, streaked by dust and rain
+        "foamedge": (0.60, 0.40, 0.12),  # yellow foam at the cut ends of the insulation
+        "shelltan": (0.57, 0.51, 0.44),  # brown exchanger shells
+        "cladding": (0.62, 0.59, 0.54),  # sheet metal of the northern vessels
         "earthstrap": (0.42, 0.24, 0.15),  # flat copper braid, dulled
         "conduit": (0.25, 0.26, 0.28),  # grey plastic-coated conduit
     }
@@ -50,6 +54,7 @@ materials.SURF.update(
         "flangegrey": _bare,
         "weathered": _bare,
         "motorgrey": materials.surf(0.34, 3, (0.06, 0.06, 0.06), 0.08, streak=0.08, part=(0.04, 0.0)),
+        "jacket": materials.surf(0.6, 2, (0.35, 0.30, 0.25), 0.1, streak=0.5, part=(0.25, 0.05)),
         "hoseR": materials.surf(0.55, 0.6, (0.12, 0.12, 0.12), 0.08),
         "conduit": materials.surf(0.55, 1.5, (0.08, 0.08, 0.08), 0.08, streak=0.06),
     }
@@ -1410,3 +1415,471 @@ def instrument_post(K):
     sub(K, parts.transmitter, (0, 0, 1.08))
     sub(K, parts.junction_box, (-0.036, 0, 0.72), (-1, 0, 0), k=0.45, m="steel", glands=2)
     K.mat("steel").tube((-0.07, 0.035, 0.6), (-0.07, 0.035, 0), 0.012, 8)
+
+
+# ---- insulated pipe
+
+
+@part
+def jacket(K, length=5.3, r=0.33, m="jacket", spiral=False):
+    """Insulated piece of a cold pipe along x from 0 to length: black jacket of radius r with lap seams, or wound
+    in a spiral, and the yellow foam round the bare pipe at both ends."""
+    K.mat(m)
+    n = 24
+    prof = [(0, r * 0.86), (0, r)]
+    if not spiral:
+        seams = max(1, round(length / 1.35))
+        for i in range(1, seams):
+            t = length * i / seams
+            prof += [(t - 0.012, r), (t - 0.01, r + 0.005), (t + 0.03, r + 0.005), (t + 0.032, r)]
+    turn(K, [*prof, (length, r), (length, r * 0.86)], n=n)
+    if spiral:
+        pitch = 0.62 * r
+        steps = int((length - 0.05) / pitch * 14)
+        v, f = [], []
+        for i in range(steps + 1):
+            a = 2 * math.pi * i / 14
+            x = 0.02 + pitch * i / 14
+            for dx, q in ((0, r * 0.985), (0.004, r + 0.0045), (0.022, r + 0.0035), (0.026, r * 0.985)):
+                v.append((x + dx, q * math.cos(a), q * math.sin(a)))
+        for i in range(steps):
+            f += [(4 * i + j, 4 * i + j + 1, 4 * i + j + 5, 4 * i + j + 4) for j in range(3)]
+        K.add(v, f)
+    K.mat("foamedge")
+    for x, s in ((0, -1), (length, 1)):
+        turn(K, [(-0.02, r * 0.6), (0.008, r * 0.6), (0.004, r * 0.965), (-0.02, r * 0.965)], X * x, X * s, n)
+
+
+@part
+def strap(K, m="zinc"):
+    """Flat strap with two bolted ears that holds a pipe of radius R = 0.25 down on a beam at z = -R; x along the
+    pipe."""
+    R = 0.25
+    K.mat(m)
+    p = [(math.cos(a), math.sin(a)) for a in np.radians(np.linspace(-8, 188, 15))]
+    for (a, b), (c, d) in zip(p, p[1:]):
+        u, w = V(0, a, b) * (R + 0.004), V(0, c, d) * (R + 0.004)
+        K.beam(u, w, 0.06, 0.007, up=(u + w) / 2)
+    for s in (-1, 1):
+        K.beam((0, s * (R + 0.008), 0), (0, s * (R + 0.008), -R + 0.008), 0.06, 0.007, up=Y)
+        rbox(K, (0, s * (R + 0.045), -R + 0.008), (0.06, 0.09, 0.012), 0.001)
+        hexnut(K, (0, s * (R + 0.055), -R + 0.014), Z, 0.024, 0.5)
+    K.mat("black")
+    for s in (-1, 1):  # wedges that keep the pipe from rolling
+        outline(K, [(0, s * 0.06, -R), (0, s * 0.2, -R), (0, s * 0.2, -R + 0.09)], X, 0.09)
+
+
+# ---- steel of the racks, posts and towers
+
+
+def seat(K, c, d, w, h, m="black"):
+    """Plate with four nuts where a beam (width w, height h) meets a face at c; d points back along the beam."""
+    c, d = V(*c), unit(V(*d))
+    s = unit(np.cross(Z, d))
+    K.mat(m)
+    plate(K, c, s * (w / 2 + 0.02), Z * (h / 2 + 0.05), d, 0.018)
+    K.mat("zinc")
+    for i in (-1, 1):
+        for j in (-1, 1):
+            hexnut(K, c + s * i * (w / 2 - 0.01) + Z * j * (h / 2 + 0.018) + d * 0.018, d, 0.026, 0.3)
+
+
+@part
+def rack_bent(K, w=3.2, levels=(4.65, 6.15, 7.36), head=7.85, spliced=True):
+    """Pair of posts of a pipe rack with its cross beams: x along the rack, origin on the ground in the middle.
+    levels = tops of the beams, head = height of the pale cap plates."""
+    for e in (-w / 2, w / 2):
+        K.mat("black").ibeam((0, e, 0), (0, e, head), 0.28, 0.28)
+        sub(K, steelwork.column_foot, (0, e, 0), w=0.5)
+        for z in (5.24, 6.44) if spliced else ():
+            K.mat("black")
+            for h in (-0.021, 0.021):
+                rbox(K, (0, e, z + h), (0.42, 0.42, 0.038), 0.004)
+            K.mat("zinc")
+            for a in (-0.165, 0.165):
+                for b in (-0.165, 0.165):
+                    for s in (-1, 1):
+                        hexnut(K, (a, e + b, z + s * 0.04), Z * s, 0.034, 0.4)
+        K.mat("concL")
+        rbox(K, (0, e, head + 0.02), (0.46, 0.46, 0.04), 0.006)
+        K.mat("zinc")
+        for a in (-0.17, 0.17):
+            for b in (-0.17, 0.17):
+                hexnut(K, (a, e + b, head + 0.04), Z, 0.028, 0.5)
+        for z in levels:
+            for s in (-1, 1):
+                seat(K, (s * 0.14, e, z - 0.15), (s, 0, 0), 0.16, 0.28)
+    for z in levels:
+        K.mat("black").ibeam((0, -w / 2, z - 0.15), (0, w / 2, z - 0.15), 0.22, 0.3)
+        for y in (-w / 4, 0, w / 4):
+            rbox(K, (0, y, z - 0.15), (0.2, 0.012, 0.27), 0.001)
+        for s in (-1, 1):
+            seat(K, (0, s * (w / 2 - 0.14), z - 0.15), (0, -s, 0), 0.22, 0.3)
+    # conduit up one post with its clamps, a box, an earth strap, a blank sign
+    y = w / 2 + 0.17
+    K.mat("steel").tube((0.06, y, 0.02), (0.06, y, head - 0.5), 0.02, 8)
+    for z in np.arange(0.7, head - 0.6, 1.3):
+        rbox(K, (0.06, y - 0.012, z), (0.08, 0.05, 0.03), 0.003)
+    sub(K, parts.junction_box, (0, y - 0.03, 1.5), (0, 1, 0), k=0.6, m="grey", glands=2)
+    K.mat("earthstrap").beam((-0.08, y - 0.026, 0.05), (-0.08, y - 0.026, 0.55), 0.03, 0.004, up=Y)
+    K.mat("label")
+    plate(K, (0.0, -y + 0.025, 1.9), X * 0.1, Z * 0.14, -Y, 0.003)
+
+
+@part
+def rack_brace(K, span=3.2, rise=2.5):
+    """Crossed braces between two posts of a rack: x along the rack from 0 to span, z from 0 to rise."""
+    for z0, z1, y in ((0, rise, -0.05), (rise, 0, 0.05)):
+        braced(K, (0.1, y, z0), (span - 0.1, y, z1), 0.09, 0.28)
+    K.mat("black")
+    rbox(K, (span / 2, 0, rise / 2), (0.34, 0.016, 0.3), 0.002)
+    K.mat("zinc")
+    for a in (-0.1, 0.1):
+        for b in (-0.08, 0.08):
+            for s in (-1, 1):
+                hexnut(K, (span / 2 + a, s * 0.008, rise / 2 + b), Y * s, 0.024, 0.3)
+
+
+@part
+def pipe_post(K, h=2.5, wide=0.5):
+    """Post under a pipe across y: H section, foot plate with anchors, cross head with ribs and two guide plates.
+    Origin on the ground; the pipe rests on z = h."""
+    K.mat("black").ibeam((0, 0, 0.02), (0, 0, h - 0.1), 0.15, 0.15)
+    rbox(K, (0, 0, 0.012), (0.32, 0.32, 0.024), 0.004)
+    K.beam((-wide / 2, 0, h - 0.05), (wide / 2, 0, h - 0.05), 0.15, 0.1)
+    e = wide / 2
+    for s in (-1, 1):
+        for u, w, a, b in ((0.075, 0.21, h - 0.1, h - 0.26), (e - 0.02, e + 0.04, h, h + 0.09)):
+            outline(K, [(s * u, 0, a), (s * w, 0, a), (s * u, 0, b)], Y, 0.012)
+        rbox(K, (s * (e - 0.025), 0, h + 0.055), (0.016, 0.12, 0.11), 0.002)
+        outline(K, [(0, s * 0.075, 0.024), (0, s * 0.15, 0.024), (0, s * 0.075, 0.13)], X, 0.01)
+    K.mat("zinc")
+    for a in (-1, 1):
+        for b in (-1, 1):
+            hexnut(K, (a * 0.122, b * 0.122, 0.024), Z, 0.026, 0.8)
+
+
+@part
+def lattice_tower(K, h=5.7, half=0.42):
+    """Slim laced tower on four legs, with foot plates, gussets and a cradle for a header."""
+    K.mat("black")
+    feet = [(-half, -half), (half, -half), (half, half), (-half, half)]
+    levels = np.linspace(0.16, h - 0.2, round((h - 0.35) / 0.78) + 1)
+    for f in feet:
+        K.beam((*f, 0.02), (*f, h - 0.12), 0.1, 0.1)
+        rbox(K, (*f, 0.012), (0.26, 0.26, 0.024), 0.004)
+    for p, q in zip(feet, feet[1:] + feet[:1]):
+        a, b = V(*p, 0), V(*q, 0)
+        o = unit(a + b)
+        for lo, hi in zip(levels, levels[1:]):
+            K.beam(a + Z * lo + o * 0.056, b + Z * hi + o * 0.056, 0.05, 0.012, up=o)
+            K.beam(b + Z * lo + o * 0.044, a + Z * hi + o * 0.044, 0.05, 0.012, up=o)
+        for z in (levels[0], levels[-1]):
+            K.beam(a + Z * z, b + Z * z, 0.08, 0.08)
+        for z in levels[1:-1]:
+            for c in (a, b):
+                plate(
+                    K, c * 0.93 + (a + b) * 0.035 + Z * z + o * 0.062, unit(b - a) * 0.07, Z * 0.08, o, 0.008
+                )
+    K.mat("zinc")
+    for f in feet:
+        for i in (-1, 1):
+            hexnut(K, (f[0] + i * 0.09, f[1] - i * 0.09, 0.024), Z, 0.026, 0.8)
+    K.mat("black")
+    for e in (-half, half):
+        K.beam((-half - 0.1, e, h - 0.06), (half + 0.1, e, h - 0.06), 0.12, 0.12)
+
+
+@part
+def saddle(K, r=0.92, h=3.3, m="shelltan"):
+    """Saddle under a round shell of radius r along y whose axis is h above the ground: wear plate, web, ribs and
+    base plate on a braced steel frame. How it stands is a guess; the pictures show only shell and header."""
+    low = -r - 0.2
+    arc = [V(r * math.cos(a), 0, r * math.sin(a)) for a in np.radians(np.linspace(-155, -25, 15))]
+    K.mat(m)
+    for p, q in zip(arc, arc[1:]):
+        K.beam(p * 1.006, q * 1.006, 0.42, 0.016, up=(p + q) / 2)
+    K.mat("black")
+    for p, q in zip(arc[1:], arc[2:-1]):
+        outline(K, [p * 1.01, q * 1.01, (q[0], 0, low), (p[0], 0, low)], Y, 0.022)
+    for i in (1, 4, 7, 10, 13):
+        x, z = arc[i][0], arc[i][2] * 1.01
+        rbox(K, (x, 0, (z + low) / 2), (0.018, 0.32, z - low), 0.001)
+    wide = 0.92 * r
+    rbox(K, (0, 0, low - 0.012), (2 * wide + 0.12, 0.38, 0.026), 0.003)
+    top = low - 0.025
+    K.ibeam((-wide - 0.1, 0, top - 0.12), (wide + 0.1, 0, top - 0.12), 0.24, 0.24)
+    x = 0.78 * r
+    for s in (-1, 1):
+        K.mat("black").ibeam((s * x, 0, -h), (s * x, 0, top - 0.24), 0.2, 0.2)
+        sub(K, steelwork.column_foot, (s * x, 0, -h), k=0.78)
+        K.mat("zinc")
+        for y in (-0.13, 0.13):
+            hexnut(K, (s * (wide - 0.06), y, low), Z, 0.032, 0.7)
+            hexnut(K, (s * 0.2, y, low), Z, 0.032, 0.7)
+    x -= 0.08
+    for a, b, y in ((-x, x, -0.045), (x, -x, 0.045)):
+        braced(K, (a, y, -h + 0.32), (b, y, top - 0.36), 0.07, 0.22)
+
+
+# ---- vessels
+
+
+def dished(r, a, b, deep=0.55, n=7):
+    """Outlines of the two elliptical heads of a shell between the tips a and b."""
+    e = deep * r
+    q = np.linspace(0, math.pi / 2, n + 1)
+    left = [(a + e * (1 - math.sin(t)), max(r * math.cos(t), 0.002)) for t in q[::-1]]
+    right = [(b - e * (1 - math.sin(t)), max(r * math.cos(t), 0.002)) for t in q]
+    return left, right
+
+
+@part
+def exchanger_shell(K, length=7.0, necks=(1.3, 2.85, 4.4, 5.95), blind_y=6.45, open_y=0.75):
+    """Exchanger shell of 1.84 m along y from its tip at 0, with weld seams, a bolted channel head, lugs, drain
+    and saddles 3.3 m above the ground, and its own header on four flanged necks 1.57 m above the axis."""
+    r, up = 0.92, 1.57
+    s = 1 if blind_y > open_y else -1
+    left, right = dished(r, 0, length)
+    K.mat("shelltan")
+    turn(K, [*left, *right], d=Y, n=44)
+    for y in (0.55, length * 0.36, length * 0.64, length - 0.55):
+        bead(K, (0, y, 0), Y, r, 44, 0.014)
+    head = 1.02 if s > 0 else length - 1.02
+    for e in (-1, 1):
+        ring = [(0.004, r - 0.02), (0.004, r + 0.1), (0.07, r + 0.1), (0.075, r + 0.09), (0.075, r)]
+        turn(K, ring, Y * head, Y * e, 44)
+    K.mat("zinc")
+    bolted(K, Y * head, Y, r + 0.055, 36, 0.075, 0.04, 0.4)
+    for y in (1.75, length - 1.7):
+        sub(K, saddle, (0, y, 0), h=3.3)
+    for y in necks:
+        K.mat("shelltan")
+        turn(K, [(r - 0.06, 0.3), (r + 0.012, 0.27), (r + 0.02, 0.17), (r + 0.05, 0.142)], (0, y, 0), Z, 24)
+        K.mat("weathered")
+        turn(K, [(r + 0.02, 0.14), (up - 0.26, 0.14), (up - 0.2, 0.18)], (0, y, 0), Z, 22)
+        turn(K, [(0.17, 0.24), (0.225, 0.21), (0.26, 0.145)], (0, y, up), -Z, 24)
+        sub(K, pair, (0, y, r + 0.21), Z, X, 0.56, bolts=12)
+    K.mat("weathered")
+    piped(K, [(0, blind_y, up), (0, open_y, up)], 0.23, n=26)
+    for y in np.arange(min(blind_y, open_y) + 0.85, max(blind_y, open_y) - 0.2, 1.55):
+        bead(K, (0, y, up), Y, 0.23, 26)
+    sub(K, parts.blind, (0, blind_y + s * 0.09, up), (0, s, 0), Z, 0.92, m="weathered", bolts=12)
+    sub(K, pair, (0, open_y, up), Y, Z, 0.92)
+    for y in (2.0, length - 0.85):
+        o = unit(V(0.35, 0, 0.94))
+        sub(K, parts.lifting_lug, o * (r - 0.005) + Y * y, Y, o, 0.8, m="shelltan")
+    o = unit(V(0.93, 0, 0.1))
+    sub(K, parts.nameplate, o * (r - 0.004) + Y * length * 0.5, Y, o, 0.9, m="shelltan")
+    # drain with its valve, vent on the header, level gauge on the side
+    y, low, e = length / 2, -r - 0.35, blind_y - s * 0.4
+    K.mat("tubing")
+    piped(K, [(0, y, -r + 0.02), (0, y, low), (0.5, y, low)], 0.03, 0.08, 12, 4)
+    K.tube((0.72, y, low), (0.86, y, low), 0.03, 12)
+    turn(K, [(0.22, 0.034), (0.27, 0.03), (0.3, 0.02)], (0, e, up), Z, 12)
+    sub(K, joint, (0.53, y, low), k=0.3)
+    sub(K, parts.gate_valve, (0.62, y, low), k=0.3)
+    sub(K, parts.lever_valve, (0, e, up + 0.35), Z, X)
+    sub(K, parts.gauge, (0, e, up + 0.4))
+    sub(K, parts.level_gauge, (r + 0.306, length * 0.72, -0.4), (0, -1, 0), h=0.8)
+
+
+@part
+def clad_vessel(K, length=10.2, r=1.4, seams=(), necks=(), neck=1.65, m="cladding", stand=3.45):
+    """Insulated vessel along y from its tip at 0 in sheet-metal courses with lap joints, screwed seams, dark
+    bands with toggles and heads made of gores; flanged necks carry the header at height `neck` above the axis."""
+    left, right = dished(r, 0, length, 0.62)
+    K.mat(m)
+    turn(K, left, d=Y, n=48)
+    turn(K, right, d=Y, n=48)
+    a, b = 0.62 * r, length - 0.62 * r
+    n = 2 * round((b - a) / 0.84) + 1
+    t = (b - a) / n
+    for i in range(n):  # every other course laps over its neighbours
+        q = r + (0.0 if i % 2 else 0.011)
+        p0, p1 = a + i * t - 0.02, a + (i + 1) * t + 0.02
+        turn(K, [(p0, q - 0.012), (p0, q), (p1, q), (p1, q - 0.012)], d=Y, n=48)
+    for y, s, prof in ((a, -1, left), (b, 1, right)):  # seams of the gores, cap in the middle
+        for k in range(12):
+            w = math.pi * k / 6 + 0.13
+            rib = [(V(math.cos(w), 0, math.sin(w)) * (q + 0.003), u) for u, q in prof if q > 0.25]
+            for (p, u), (g, v) in zip(rib, rib[1:]):
+                K.beam(p + Y * u, g + Y * v, 0.035, 0.008, up=p + Y * (u - y) * 2)
+        tip = prof[0][0] + 0.03 if s < 0 else prof[-1][0] - 0.03
+        turn(K, [(-0.02, 0.27), (0.012, 0.26), (0.02, 0.05)], Y * tip, Y * s, 24)
+    K.mat("zinc")
+    for i in range(n):  # screws along the level lap of each course
+        for u in (0.25, 0.75):
+            for w in (1, -1):
+                o = V(w * math.cos(0.42), 0, math.sin(0.42))
+                turn(K, [(0, 0.011), (0.007, 0.009)], o * (r + 0.009) + Y * (a + (i + u) * t), o, 6)
+    for y in seams:
+        K.mat("dark")
+        band(K, Y * y, Y, r + 0.01, 0.032, 0.008, 48)
+        K.mat("zinc")
+        for w in (0.5, 2.64):
+            o = V(math.cos(w), 0, math.sin(w)) * (r + 0.03)
+            K.beam(Y * (y - 0.03) + o, Y * (y + 0.03) + o, 0.09, 0.025, up=o)
+    for y in (2.1, length - 2.1):
+        sub(K, saddle, (0, y, 0), h=stand, r=r + 0.02, m=m)
+    for y in necks:
+        K.mat(m)
+        turn(K, [(r - 0.1, 0.37), (r + 0.05, 0.36), (r + 0.1, 0.28), (r + 0.1, 0.2)], (0, y, 0), Z, 28)
+        K.mat("dark")
+        band(K, (0, y, r + 0.03), Z, 0.362, 0.016, 0.005, 28)
+        K.mat("weathered")
+        turn(K, [(r, 0.22), (neck - 0.1, 0.22), (neck, 0.27)], (0, y, 0), Z, 26)
+        sub(K, pair, (0, y, r + 0.24), Z, X, 0.88)
+    # ports with caps, plate, drain with a valve, cabinet with its conduit
+    for y, w in ((length * 0.33, 0.3), (length * 0.62, 0.3), (length * 0.47, 2.8)):
+        o = V(math.cos(w), 0, math.sin(w))
+        K.mat("alu")
+        turn(K, [(0, 0.09), (0.05, 0.09), (0.055, 0.1), (0.085, 0.1), (0.095, 0.08)], o * r + Y * y, o, 20)
+    o = unit(V(1, 0, -0.12))
+    sub(K, parts.nameplate, o * (r + 0.004) + Y * length * 0.42, Y, o, m=m)
+    y, low = length * 0.52, -r - 0.4
+    K.mat("tubing")
+    piped(K, [(0, y, -r + 0.02), (0, y, low), (0.7, y, low)], 0.045, 0.12, 14, 5)
+    sub(K, joint, (0.72, y, low), k=0.45)
+    sub(K, parts.gate_valve, (0.85, y, low), k=0.45)
+    sub(K, parts.blind, (0.96, y, low), k=0.18, bolts=8)
+    y = length - 1.6
+    c = [V(math.cos(w), 0, math.sin(w)) * (r + 0.03) + Y * y for w in np.radians(range(-40, 81, 15))]
+    K.mat("steel")
+    bent(K, [(c[0][0], y, -stand), *c], 0.018, 0.05, 8, 2)
+    sub(K, parts.junction_box, (c[0][0] + 0.02, y, -1.9), k=0.8, m="steel", glands=2)
+
+
+@part
+def skid(K, length=11.0, wide=6.5):
+    """Skid frame on the ground, x from 0 to length, y from 0 to wide, 0.34 m high: channels with stiffeners,
+    cross beams with end plates, lifting eyes, grating, earth lug."""
+    h = 0.34
+    for y in (0, wide):
+        K.mat("black").ibeam((0, y, h / 2), (length, y, h / 2), 0.2, h)
+    for x in np.linspace(0.1, length - 0.1, max(3, round(length / 1.8) + 1)):
+        K.mat("black").ibeam((x, 0, h / 2), (x, wide, h / 2), 0.16, h - 0.06)
+        for y, s in ((0.012, 1), (wide - 0.012, -1)):
+            seat(K, (x, y, h / 2), (0, s, 0), 0.16, 0.18)
+        K.mat("black")
+        for y in (-0.055, wide + 0.055):
+            rbox(K, (x, y, h / 2), (0.014, 0.09, h - 0.05), 0.001)
+    for x in (0.9, length - 0.9):
+        for y in (-0.1, wide + 0.1):
+            K.mat("black")
+            eye = ((-0.13, -0.02), (0.13, -0.02), (0.06, 0.16), (-0.06, 0.16))
+            outline(K, [(x + u, y, h + w) for u, w in eye], Y, 0.025)
+            K.mat("concL")
+            turn(K, [(-0.0135, 0.035), (0.0135, 0.035)], (x, y, h + 0.08), Y, 12)
+    K.mat("steelD")
+    g = round(length)
+    for i in range(g):  # plank grating between the beams
+        x0, x1 = length * i / g + 0.01, length * (i + 1) / g - 0.01
+        for y in np.arange(0.2, wide - 0.35, 0.3):
+            K.box((x0, y, h - 0.028), (x1, y + 0.27, h - 0.012))
+            for e in (0.03, 0.12, 0.21):
+                K.box((x0, y + e, h - 0.012), (x1, y + e + 0.03, h + 0.004))
+    K.mat("earthstrap").beam((length + 0.004, 0.3, 0.02), (length + 0.004, 0.3, 0.25), 0.04, 0.005, up=X)
+
+
+def sleeve(K, corner, u, w, cut, r, m="weathered", steps=7):
+    """Pale sleeve of mitred segments over an elbow of an insulated pipe: corner, way in, way out, length cut off
+    each leg, radius. A strap ring lies on every joint of two segments."""
+    turned = math.acos(max(-1.0, min(1.0, float(u @ w))))
+    half = math.tan(turned / 2)
+    side = unit(w - u * (u @ w))
+    R = cut / half
+    n = 20
+    a = np.cross(u, side)
+    rings, ways = [], []
+    for i in range(steps + 1):
+        t = turned * i / steps
+        c = corner - u * cut + (u * math.sin(t) + side * (1 - math.cos(t))) * R
+        d = u * math.cos(t) + side * math.sin(t)
+        b = np.cross(d, a)
+        rings.append(
+            [c + (a * math.cos(q) + b * math.sin(q)) * r for q in np.linspace(0, 2 * math.pi, n, False)]
+        )
+        ways.append((c, d))
+    K.mat(m)
+    for p, q in zip(rings, rings[1:]):  # every segment is its own tube, so that the joints stay sharp
+        f = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+        K.add([*p, *q], f)
+    for c, d in (ways[0], ways[-1]):
+        turn(K, [(-0.015, r * 0.8), (-0.015, r * 1.012), (0.015, r * 1.012), (0.015, r * 0.8)], c, d, n)
+    K.mat("tubing" if m == "alu" else "flangegrey")
+    for c, d in ways[1:-1]:
+        band(K, c, d, r * 1.002, 0.009, 0.004, n)
+
+
+@part
+def portal(K, wide=1.0, h=2.0):
+    """Frame of two posts and a cross beam under pipes: beam along x, origin on the ground in the middle, top at
+    z = h; foot plates, corner plates."""
+    goal_post(K, 0, -wide / 2 + 0.08, wide / 2 - 0.08, h, 0, 0.11)
+
+
+@part
+def landing(K, wide=1.2, deep=1.0, h=1.1):
+    """Small platform on four legs with bar grating and a railing on two sides (x and y far sides). Origin = its
+    corner on the ground; h = height of the floor."""
+    K.mat("black")
+    for x in (0.04, wide - 0.04):
+        for y in (0.04, deep - 0.04):
+            K.beam((x, y, 0), (x, y, h - 0.03), 0.07, 0.07)
+            rbox(K, (x, y, 0.006), (0.16, 0.16, 0.012), 0.002)
+    for y in (0.04, deep - 0.04):
+        K.beam((0, y, h - 0.09), (wide, y, h - 0.09), 0.06, 0.11)
+    for x in (0.03, wide - 0.03):
+        K.beam((x, 0, h - 0.09), (x, deep, h - 0.09), 0.06, 0.11)
+        K.beam((x, 0.05, 0.12), (x, deep - 0.05, h - 0.2), 0.045, 0.045)
+    sub(K, steelwork.grating, (0, 0, h), a=wide, b=deep, m="steelD")
+    sub(K, rail_panel, (0, deep - 0.04, h), length=wide)
+    sub(K, rail_panel, (wide - 0.04, 0, h), Y, length=deep - 0.1)
+
+
+@part
+def cabinet(K):
+    """Free-standing steel cabinet with two doors, a rain roof and conduits below: 0.9 m along x, front to -y,
+    1.75 m high, on two legs."""
+    K.mat("black")
+    for x in (0.08, 0.82):
+        K.beam((x, 0.1, 0), (x, 0.1, 1.62), 0.07, 0.07)
+        rbox(K, (x, 0.1, 0.007), (0.18, 0.18, 0.014), 0.002)
+    K.mat("steel")
+    rbox(K, (0.45, -0.07, 1.15), (0.9, 0.28, 1.05), 0.01)
+    for x in (0.235, 0.665):
+        rbox(K, (x, -0.221, 1.15), (0.415, 0.016, 1.01), 0.004)
+    K.beam((-0.03, -0.09, 1.7), (0.93, -0.09, 1.7), 0.36, 0.016, up=V(0, -0.12, 1))
+    K.mat("zinc")
+    for x, s in ((0.42, -1), (0.48, 1)):
+        for z in (0.85, 1.45):
+            rbox(K, (x, -0.236, z), (0.03, 0.016, 0.07), 0.003)
+        K.tube((x + s * 0.4, -0.232, 0.8), (x + s * 0.4, -0.232, 0.92), 0.009, 8)
+        K.tube((x + s * 0.4, -0.232, 1.38), (x + s * 0.4, -0.232, 1.5), 0.009, 8)
+    K.mat("label")
+    plate(K, (0.235, -0.23, 1.45), X * 0.09, Z * 0.04, -Y, 0.003)
+    K.mat("yellow")
+    plate(K, (0.665, -0.23, 1.4), X * 0.05, Z * 0.05, -Y, 0.003)
+    for i in range(5):
+        x = 0.15 + 0.15 * i
+        K.mat("zinc")
+        turn(K, [(0, 0.028), (0.03, 0.028), (0.035, 0.02)], (x, -0.05, 0.625), -Z, 6)
+        K.mat("steel").tube((x, -0.05, 0.62), (x, -0.05, 0), 0.016, 8)
+
+
+@part
+def run_frame(K, half=0.5, tops=(2.45, 3.45), h=3.7):
+    """Two-storey frame under two pipes that run above each other along y: posts, cross beams with their tops at
+    `tops`, crossed braces, foot plates."""
+    for s in (-1, 1):
+        K.mat("black").ibeam((s * half, 0, 0), (s * half, 0, h), 0.16, 0.16)
+        sub(K, steelwork.column_foot, (s * half, 0, 0), k=0.64)
+        K.mat("black")
+        rbox(K, (s * half, 0, h + 0.006), (0.2, 0.2, 0.012), 0.002)
+    for z in tops:
+        K.mat("black").beam((-half - 0.1, 0, z - 0.07), (half + 0.1, 0, z - 0.07), 0.14, 0.14)
+        for s in (-1, 1):
+            seat(K, (s * (half - 0.08), 0, z - 0.07), (-s, 0, 0), 0.12, 0.1)
+    for a, b, y in ((-1, 1, -0.05), (1, -1, 0.05)):
+        braced(K, (a * (half - 0.06), y, 0.35), (b * (half - 0.06), y, tops[0] - 0.3), 0.06, 0.2)
