@@ -34,9 +34,11 @@ COL["hoodSeam"] = (0.38, 0.33, 0.29)
 COL["hoodStreak"] = (0.57, 0.53, 0.49)
 COL["hoodBright"] = (0.76, 0.76, 0.75)
 COL["hoodRust"] = (0.36, 0.21, 0.13)
-COL["hoodPrimer"] = (0.40, 0.44, 0.38)
+COL["hoodPeel"] = (0.67, 0.67, 0.66)  # bare metal where the white paint came off
+COL["hoodPrimer"] = (0.71, 0.72, 0.69)  # thin edge of primer round it
 COL["mountRim"] = (0.52, 0.47, 0.42)
 COL["mountPlug"] = (0.76, 0.73, 0.68)
+COL["mountTint"] = (0.62, 0.52, 0.42)  # heat marks beside welds
 COL["mountStain"] = (0.46, 0.38, 0.32)  # streaks on the east ramp, by eye
 
 YAW = -9.25
@@ -185,6 +187,7 @@ class Face:
 
 
 ROWS = [0.12 + 1.205 * i for i in range(13)]  # joints of the south face up the slope; the doors reach row 4
+OPEN = True  # armoured leaves of the leg rooms
 DOORS = ((-6.12, -2.02), (1.9, 6.08))
 
 
@@ -252,25 +255,45 @@ def south_face(K):
 
 
 def doors(K):
-    """shut doors in deep reveals with dark cheeks, handles on the outer sides, a lamp over each"""
+    """The two rooms in the south legs: deep reveals, frame with a round vent, the plumbing inside and the
+    armoured leaves. They stand open, as photographed in May 2026 with a booster on the mount; the aerial
+    photos of December show them shut (OPEN = False)"""
     dy = FS + 19.2
     for (x0, x1), sg in zip(DOORS, (-1, 1)):
-        K.mat("dark").box((x0, dy - 16.3, 0), (x1, dy - 16.1, 4.3))
-        K.box((x0 - 0.05, dy - 18.6, 0), (x0 + 0.03, dy - 16.1, 4.2))
         a, b = (x0 + 0.3, x1 - 0.7) if sg < 0 else (x0 + 0.36, x1 - 0.28)
-        K.mat("grey").box((x0 + 0.22, dy - 16.78, 0), (x1 - 0.1, dy - 16.3, 4.15))
-        K.mat("white").box((a, dy - 16.9, 0.15), (b, dy - 16.75, 4.05))
+        yd = dy - 16.75  # outer face of the frame
+        K.mat("dark").box((x0 - 0.05, dy - 18.6, 0), (x0 + 0.03, yd, 4.2))
         K.mat("grey")
-        for z in (1.35, 2.7):
-            K.box((a + 0.05, dy - 16.93, z), (b - 0.05, dy - 16.9, z + 0.05))
-        K.mat("steelD")
-        xh, xg = (a + 0.1, b) if sg < 0 else (b - 0.1, a)
-        K.box((xh - 0.11, dy - 17.05, 1.78), (xh + 0.11, dy - 16.9, 2.04))
-        for z in (0.45, 1.25, 2.05, 2.85, 3.65):  # hinge blocks: five
-            K.box((xg - 0.08, dy - 16.98, z), (xg + 0.08, dy - 16.88, z + 0.25))
-            K.tube((xg, dy - 17.0, z - 0.03), (xg, dy - 17.0, z + 0.28), 0.05, 12)
-        K.mat("concD").box((x0, dy - 16.72, 4.12), (x1, dy - 16.1, 4.3))
-        K.mat("dark").cbox(((x0 + x1) / 2, dy - 16.95, 4.3), (0.42, 0.3, 0.2))
+        K.box((x0, yd, 0), (a, yd + 0.45, 4.3))
+        K.box((b, yd, 0), (x1, yd + 0.45, 4.3))
+        K.box((a, yd, 4.06), (b, yd + 0.45, 4.3))
+        K.mat("black")
+        for x in (a + 0.012, b - 0.012):  # seal
+            K.beam((x, yd - 0.004, 0.02), (x, yd - 0.004, 4.05), 0.03, 0.012)
+        K.beam((a, yd - 0.004, 4.05), (b, yd - 0.004, 4.05), 0.012, 0.03)
+        K.mat("zinc")
+        for x in (a - 0.07, b + 0.07):
+            for z in np.arange(0.3, 4.1, 0.55):
+                nut(K, (x, yd, z), (0, -1, 0), 0.04, 0.3)
+        c = V((a + b) / 2, yd, 4.18)
+        K.mat("steelD").tube(c, c - V(0, 0.03, 0), 0.10, 28)
+        K.mat("black")
+        for k in range(-4, 5):
+            h = math.sqrt(max(0.085**2 - (0.019 * k) ** 2, 0))
+            K.beam(c + V(0.019 * k, -0.032, -h), c + V(0.019 * k, -0.032, h), 0.009, 0.004)
+        # walls of the room and what is in it
+        K.mat("dark")
+        K.box((x0, yd + 0.45, 0), (a, yd + 4.6, 4.3))
+        K.box((b, yd + 0.45, 0), (x1, yd + 4.6, 4.3))
+        room = qd.leg_room_w if sg < 0 else qd.leg_room_e
+        room(K, ((a + b) / 2, yd + 0.45, 0))
+        w = b - a - 0.02
+        hinge = (b, yd - 0.05, 0.08) if sg < 0 else (a, yd - 0.05, 0.08)
+        q = math.radians(97 if OPEN else 0)
+        if sg > 0:  # hinge on the left
+            qd.leg_door(K, hinge, (math.cos(q), -math.sin(q), 0), w=w)
+        else:  # hinge on the right: the same leaf upside down
+            qd.leg_door(K, (hinge[0], hinge[1], 4.0), (-math.cos(q), -math.sin(q), 0), (0, 0, -1), w=w)
 
 
 def wing(K, sx):
@@ -468,13 +491,24 @@ def lips(K, yn):
         x = sx * 10.12
         K.mat("concL").tube((x, -7.55, z), (x, 7.55, z), r, 28)
         K.mat("conc").beam((sx * 9.72, -7.6, Z - 0.02), (sx * 9.72, 7.6, Z - 0.02), 0.22, 0.12)
-        K.mat("pipeL")
         for y in (5.3, 2.85, 2.1, -0.3, -2.8, -4.0, -6.5):
-            K.tube((x, y - 0.05, z), (x, y + 0.05, z), r * 1.015, 28)
-        K.mat("grey")
+            K.mat("mountTint").tube((x, y - 0.09, z), (x, y + 0.09, z), r * 1.003, 40)
+            K.mat("pipeL")
+            qd.weld(K, (x, y, z), (0, 1, 0), r, 0.028)
         for y in np.linspace(-7.4, 7.4, 16):
-            q = ((9.3, z), (10.2, z - 0.3), (9.72, z - 0.62), (9.42, z - 1.2), (9.3, z - 1.2))
-            K.slab([(sx * a, y, b) for a, b in q], 0.05)
+            q = [(9.3, z), (10.2, z - 0.3), (9.72, z - 0.62), (9.42, z - 1.2), (9.3, z - 1.2)]
+            qd.punched(
+                K.mat("grey"), [(sx * a, b) for a, b in q], [], (0, y + 0.02, 0), (1, 0, 0), (0, 0, 1), 0.04
+            )
+            for a, b in ((q[1], q[2]), (q[2], q[3])):
+                K.beam((sx * a[0], y, a[1]), (sx * b[0], y, b[1]), 0.13, 0.02, up=(sx, 0, -1))
+            bead(K, [(sx * 9.32, y - 0.03, z - 0.2), (sx * 9.32, y - 0.03, z - 1.2)], 0.014)
+        rg = np.random.default_rng(31 + sx)
+
+        def strip(u, v, sx=sx):
+            return V(sx * (9.62 + 0.2 * v), -7.4 + 14.8 * u, Z + 0.042), V(0, 1, 0), V(-1, 0, 0)
+
+        blots(K, rg, strip, 34, 0.10, "mountStain", 0.003, 0.7)
     y = yn + 0.17
     K.mat("concL").pipe([(9.7, y, z), (-9.3, y, z), (-9.3, y, 0)], r - 0.02, 24, 0.9)
     K.mat("pipeL")
@@ -500,9 +534,10 @@ WHITE_HOODS = (2, 3, 6, 7, 8, 9)
 
 
 def ring(K):
-    """20 hold-down clamps inside the deck opening at multiples of 18 degrees, lids open as in every photo with a
-    stacked booster; positions, lid outline and colours from the aerial photos. The jaws reach under a booster
-    whose lower edge is at 12.3; the wall leaves its engines 0.1 m and more (clamp details and pipes: qdparts)"""
+    """20 hold-down clamps inside the deck opening at multiples of 18 degrees, lids open as in every photo
+    with a stacked booster; positions, lid outline and colours from the aerial photos. The jaws reach under a
+    booster whose lower edge is at 12.3; the wall leaves its engines 0.1 m and more (clamp details and pipes:
+    qdparts)"""
     K.mat("steelD")
     K.lathe((0, 0, Z - 4.8), (0, 0, Z + 0.18), [(0, RH), (1, RH)], 64, False)
     K.lathe((0, 0, Z - 3.7), (0, 0, Z - 3.69), [(0, RI), (0, RH), (1, RH)], 64, False)
@@ -517,8 +552,8 @@ def ring(K):
 
 
 def belly(K, at, ends, w, wj):
-    """grey box under the east hood (shape by eye): upright front that widens to the south
-    wall along a curve, then a belly sloping back to the foot of the portal beam; wj = half width at the joint"""
+    """grey box under the east hood (shape by eye): upright front that widens to the south wall along a
+    curve, then a belly sloping back to the foot of the portal beam; wj = half width at the joint"""
     (s0, z0), (s1, z1) = ends
     x, zm = FACE + 0.02, 11.4
     south = [at(s1, -c, z) for c, z in ((w, z1), (2.1, 13.6), (2.6, 12.8), (3.05, 12.0), (3.37, zm))]
@@ -571,7 +606,8 @@ PORT = (4.86, 15.15)  # large coupling of a connected disconnect: distance from 
 
 
 def panel(K, q, t):
-    """flat or slightly twisted plate with any number of corners, counter-clockwise seen from outside; t inwards"""
+    """flat or slightly twisted plate with any number of corners, counter-clockwise seen from outside; t
+    inwards"""
     q = [V(*p) for p in q]
     n = unit(sum(np.cross(a - q[0], b - q[0]) for a, b in zip(q[1:], q[2:])))
     m = len(q)
@@ -590,29 +626,60 @@ def bead(K, pts, r=0.012, m="hoodSeam"):
 
 
 def blots(K, rg, spot, n, size, m, lift=0.004, long=1.0, keep=0.04):
-    """n irregular flat patches (rust, bare metal, peeled paint) on a surface; spot(u, v) gives point and the two
-    directions of the surface for u, v in 0..1; keep = share of v left free at both ends"""
+    """n irregular flat patches (rust, bare metal, peeled paint) on a surface; spot(u, v) gives point and the
+    two directions of the surface for u, v in 0..1; keep = share of v left free at both ends"""
     K.mat(m)
-    w = np.linspace(0, 2 * math.pi, 15)[:-1]
+    w = np.linspace(0, 2 * math.pi, 31)[:-1]
     for _ in range(n):
         p, a, b = spot(rg.uniform(0.04, 0.96), rg.uniform(keep, 1 - keep))
         up = unit(np.cross(a, b)) * lift
         e = 1 + sum(rg.uniform(-0.3, 0.3) / k**0.5 * np.cos(k * w + rg.uniform(0, 6.3)) for k in (2, 3, 4, 5))
-        e = size * rg.uniform(0.35, 1.3) * np.clip(e, 0.35, 1.7)
+        e = size * rg.uniform(0.35, 1.3) * np.clip(e, 0.35, 1.7) * rg.uniform(0.86, 1.1, 30)
         K.add(
             [p + up + a * (math.cos(k) * h) + b * (math.sin(k) * h * long) for k, h in zip(w, e)],
-            [tuple(range(14))],
+            [tuple(range(30))],
         )
 
 
+def flakes(K, rg, place, lu, lv, n, groups):
+    """Paint peeled to bare metal: up to n ragged flakes on a surface lu long and lv wide, gathered in
+    groups, half of them drawn out into streaks along u. Few are large (at most 0.15 m), most a centimetre.
+    place(u, v) in metres gives (point, normal, number of the flat facet) or None outside; a flake stays on
+    one facet, touches no other and lies 1.8 mm above the plate. The pattern is random"""
+    mid = [(rg.normal(0.5, 0.2) * lu, rg.uniform(0.04, 0.96) * lv, rg.random() < 0.5) for _ in range(groups)]
+    share = rg.pareto(1.3, groups) + 0.3
+    done = []
+    for r in np.sort(np.minimum(0.0045 * (1 - rg.random(n)) ** (-1 / 1.5), 0.072))[::-1]:
+        x, y, streak = mid[rg.choice(groups, p=share / share.sum())]
+        x += rg.normal(0, 0.55 if streak else 0.24)
+        y += rg.normal(0, 0.06 if streak else 0.2)
+        if any((x - a) ** 2 + (y - b) ** 2 < (1.35 * (r + c) + 0.003) ** 2 for a, b, c in done):
+            continue
+        k = 34 if r > 0.026 else 24 if r > 0.011 else 9
+        w = np.linspace(0, 2 * math.pi, k, False)
+        e = 1 + sum(rg.uniform(-0.22, 0.22) * np.cos(j * w + rg.uniform(0, 6.3)) for j in (2, 3, 5))
+        e = r * np.clip(e + rg.uniform(-0.13, 0.13, k), 0.35, 1.3)
+        rows = [e, e + 0.0015 + 0.05 * r] if k > 9 else [e]
+        at = [place(x + h * math.cos(t), y + 0.8 * h * math.sin(t)) for h1 in rows for h, t in zip(h1, w)]
+        if None in at or len({p[2] for p in at}) > 1:
+            continue
+        done.append((x, y, r))
+        v = [p + 0.0018 * a for p, a, _ in at]
+        flip = np.cross(v[k // 3] - v[0], v[2 * k // 3] - v[0]) @ at[0][1] < 0
+        K.mat("hoodPeel").add(v[:k], [tuple(range(k))[:: -1 if flip else 1]])
+        if k > 9:
+            f = [(i, i + k, (i + 1) % k + k, (i + 1) % k) for i in range(k)]
+            K.mat("hoodPrimer").add(v, [c[::-1] for c in f] if flip else f)
+
+
 def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
-    """Armoured hood of a quick disconnect on the deck and its curved casing over the edge, along an axis at angle
-    ang that passes the ring's centre at distance off, with the disconnect inside, connected to a booster.
-    s0, s1: ends of the armoured part; w0, w1, w2: half widths of its roof at the inner end, at the joint and of
-    the casing at the nose; foot: (s, z) of the casing's front foot, or None where a grey box with a sloped belly
-    hangs below the nose (east); swung: side (-1, 1) whose door stands open. One door per hood is left open so
-    that the works can be seen; with a booster on the mount both were shut in the photos.
-    Shape, seams, doors and tones from ground-level photos of April to September 2026"""
+    """Armoured hood of a quick disconnect on the deck and its curved casing over the edge, along an axis at
+    angle ang that passes the ring's centre at distance off, with the disconnect inside, connected to a
+    booster. s0, s1: ends of the armoured part; w0, w1, w2: half widths of its roof at the inner end, at the
+    joint and of the casing at the nose; foot: (s, z) of the casing's front foot, or None where a grey box
+    with a sloped belly hangs below the nose (east); swung: side (-1, 1) whose door stands open. One door per
+    hood is left open so that the works can be seen; with a booster on the mount both were shut in the
+    photos. Shape, seams, doors and tones from ground-level photos of April to September 2026"""
     a = math.radians(ang)
     d, t = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0)
     y = math.radians(YAW)
@@ -814,7 +881,7 @@ def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
     )
     for sg in (-1, 1):
         v = [(s, sg * wt(s), roof(s)) for s in hs] + [(s, sg * wb(s), zfold(s)) for s in hs]
-        f = [(i + 1, i, i + n, i + n + 1) for i in range(n - 1)]
+        f = [c for i in range(n - 1) for c in ((i, i + n, i + n + 1), (i, i + n + 1, i + 1))]
         K.mat("white").add(v, f if sg < 0 else [q[::-1] for q in f])
     for sg in (-1, 1):
         bead(K, [(s, sg * wb(s), zfold(s)) for s in (s1, s1 + L)], 0.02, "grey")
@@ -836,26 +903,34 @@ def hood(K, off, ang, s0, s1, w0, w1, w2, foot, swung):
             K.mat("grey")
             nut(K, (s, sg * (wb(s) + 0.004), zfold(s) - 0.09), (0, sg, 0), 0.03, 0.3)
 
-    # paint peeled to bare metal: many small flakes, thickest half way down the roof; the pattern is random
-    def peel(u, v):
-        s = s1 + L * min(max(0.5 + 0.9 * (u - 0.5), 0.03), 0.95)
-        c = (2 * v - 1) * 0.93 * wt(s)
-        i = max(1, int(np.searchsorted(hs, s)))
-        e = unit(V(hs[i] - hs[i - 1], 0, roof(hs[i]) - roof(hs[i - 1])))
-        return V(s, c, roof(s)), e, V(0, 1, 0)
+    # peeled paint, thickest half way down
+    def edge(i, sg):
+        return V(hs[i], sg * wt(hs[i]), roof(hs[i])), V(hs[i], sg * wb(hs[i]), zfold(hs[i]))
 
-    blots(K, rg, peel, 90, 0.12, "grey", 0.005, 0.8)
-    blots(K, rg, peel, 220, 0.035, "grey", 0.005, 0.8)
-    blots(K, rg, peel, 60, 0.04, "hoodPrimer", 0.007, 0.8)
+    def top(x, y):
+        i = int(np.searchsorted(hs, s1 + x)) - 1
+        c = y - w2
+        if not 0 <= i < n - 1 or abs(c) > wt(s1 + x) - 0.04:
+            return None
+        a = V(hs[i], 0, roof(hs[i]))
+        e = V(hs[i + 1], 0, roof(hs[i + 1])) - a
+        p = a + e * (s1 + x - hs[i]) / (hs[i + 1] - hs[i]) + V(0, c, 0)
+        return p, unit(np.cross(e, (0, 1, 0))), (i, c > 0)
+
+    flakes(K, rg, top, L, 2 * w2, 900, 34)
     for sg in (-1, 1):
+        wide = float(np.linalg.norm(np.subtract(*edge(n // 2, sg))))
 
-        def facet(u, v, sg=sg):
-            s = s1 + 0.15 + u * (L - 0.6)
-            p, q = V(s, sg * wt(s), roof(s)), V(s, sg * wb(s), zfold(s))
-            return p + (q - p) * v, V(-sg, 0, 0), unit(q - p)
+        def facet(x, y, sg=sg, wide=wide):
+            i, v = int(np.searchsorted(hs, s1 + x)) - 1, y / wide
+            if not 0 <= i < n - 1 or not 0.04 < v < 0.96:
+                return None
+            u = (s1 + x - hs[i]) / (hs[i + 1] - hs[i])
+            (a, b), (c, d) = edge(i, sg), edge(i + 1, sg)
+            e, f = (d - b, b - a) if v > u else (c - a, d - c)
+            return a + e * u + f * v, unit(np.cross(e, f)) * sg, (i, v > u)
 
-        blots(K, rg, facet, 26, 0.09, "grey", 0.006, 1.0)
-        blots(K, rg, facet, 14, 0.05, "hoodPrimer", 0.008, 2.0)
+        flakes(K, rg, facet, L, wide, 240, 12)
     K.frame((0, 0, 0), YAW)
 
     # grey underside of the casing, in the frame of the ring
