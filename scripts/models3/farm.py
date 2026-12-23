@@ -3040,8 +3040,11 @@ def build():
         cryo_tank(K, x, y, t, r, z, t > 20)
         K.mat("concL").box((x - r - 0.5, y - r - 0.5, 0), (x + r + 0.5, y + r + 0.5, GRADE + 0.15))
         # drain with a handwheel on the south side
-        K.mat("pipeB").pipe([(x, y, 2.8), (x, y, 2.1), (x + 0.2, y - 2.6, 2.1)], 0.14, 10)
-        hand_valve(K, (x + 0.15, y - 1.9, 2.1), (0.08, -1, 0), 0.14, "steelD")
+        w = unit(V(0.2, -2.6, 0))
+        K.mat("bareF").pipe([(x, y, 2.8), (x, y, 2.1), (x + 0.2, y - 2.6, 2.1)], 0.14, 24)
+        hand_valve(K, V(x, y, 2.1) + w * 1.9, w, 0.14, "steelD")
+        blind(K, (x + 0.2, y - 2.6, 2.1), w, 0.14, 8)
+        farmparts.prop(K, V(x, y, 2.1) + w * 1.3, w, 0.14, GRADE + 0.15)
     north_front(K)
     stair_tower(K)
     pit(K)
@@ -3055,16 +3058,15 @@ def build():
     west_manifold(K)
     # black frame east of it; what it carries is outside the 25 November photo
     for x, y in ((26.24, 107.29), (25.75, 110.01)):
-        K.mat("black").beam((x, y, GRADE), (x, y, 5.6), 0.2)
-        K.mat("steel").cbox((x, y, GRADE + 0.05), (0.5, 0.5, 0.04))
-        for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-            K.tube(
-                (x + 0.18 * i, y + 0.18 * j, GRADE + 0.06),
-                (x + 0.18 * i, y + 0.18 * j, GRADE + 0.14),
-                0.025,
-                6,
-            )
-    K.mat("black").beam((26.31, 106.9, 5.5), (25.68, 110.4, 5.5), 0.2)
+        farmparts.post(K, (x, y, 0), GRADE, 5.6, 0.2)
+    a, b = V(26.24, 107.29, 5.5), V(25.75, 110.01, 5.5)
+    n = unit(b - a)
+    for p, q in ((a + n * 0.1, b - n * 0.1), (a - n * 0.1, a - n * 0.4), (b + n * 0.1, b + n * 0.4)):
+        K.mat("black").beam(p, q, 0.18)
+        steelwork.end_plate(K, p, q - p, k=0.8, w=0.2, h=0.3, rows=2)
+    steelwork.end_plate(K, b - n * 0.1, -n, k=0.8, w=0.2, h=0.3, rows=2)
+    for p, m in ((a, 1), (b, -1)):
+        farmparts.rib(K.mat("black"), p + n * 0.1 * m - UP * 0.09, n * m, -UP, 0.3, 0.3)
     gas_container(K)
     gas_feed(K)
     pipe_hall(K)

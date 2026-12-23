@@ -63,6 +63,15 @@ def inset(K, piece, at, x=(1, 0, 0), z=(0, 0, 1), k=1.0, **look):
     K.T, K.cur = keep, colour
 
 
+def put(K, piece, at, x=(1, 0, 0), z=(0, 0, 1), k=1.0, **look):
+    """Places a copy in the farm, or draws the part when K is itself drawing one: copies inside a part are
+    lost."""
+    if isinstance(K, FarmKit):
+        piece(K, at, x, z, k, **look)
+    else:
+        inset(K, piece, at, x, z, k, **look)
+
+
 def through(K, c, d, r, n, half, w, turned=0.5):
     """n studs through a small joint with a nut at each end; lighter than parts.studs."""
     c, d = V(*c), unit(V(*d))
@@ -434,7 +443,7 @@ def post(K, p, z0, z1, w=0.1, m="black", h=None):
     """Upright post from z0 to z1 at p with its base plate."""
     p = V(p[0], p[1], 0)
     K.mat(m).beam(p + Z * z0, p + Z * z1, w, h or w)
-    foot(K, p + Z * z0, k=max(0.6, min(1.3, 0.55 + w * 4)))
+    put(K, foot, p + Z * z0, k=max(0.6, min(1.3, 0.55 + w * 4)))
 
 
 def prop(K, p, d, r, ground, m="black", w=None):
@@ -453,15 +462,15 @@ def prop(K, p, d, r, ground, m="black", w=None):
             max(0.07, 0.9 * r),
             0.05,
         )
-        pipe_clamp(K, p, d, k=r / 0.1)
+        put(K, pipe_clamp, p, d, k=r / 0.1)
         return
     top = p[2] - 1.64 * r
-    parts.shoe(K, p, d, k=r / 0.25, m="steelD")
+    put(K, parts.shoe, p, d, k=r / 0.25, m="steelD")
     q = p * V(1, 1, 0)
     K.mat(m)
     K.beam(q + Z * (top - 0.012), q + Z * top, 1.5 * r, 1.7 * r, up=side)
     K.ibeam(q + Z * ground, q + Z * (top - 0.012), 0.75 * r, 0.8 * r)
-    foot(K, q + Z * ground, d, k=1.5 * r / 0.25)
+    put(K, foot, q + Z * ground, d, k=1.5 * r / 0.25)
 
 
 # ---- fittings by size: the same calls for a 6 cm tube and a 1.4 m pipe
