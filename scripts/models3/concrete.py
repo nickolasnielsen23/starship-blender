@@ -307,6 +307,8 @@ def slab(o, P, N, px, c):
     shade, height = o.close(0.009, fine)
     gain = gain * (1.0 + shade)
     out = tint([gain] * 3, burnt * 0.5, (0.62, 0.50, 0.42))
+    dust = o.smooth(-0.5, 0.7, wide.b + 0.5 * big.c + 0.15 * mid.b) * up  # beige sand trodden into it
+    out = tint(out, dust * 0.7, (1.04, 0.985, 0.895))
     out = tint(out, rust * 0.55, (0.95, 0.68, 0.46))
     out = tint(out, froth, (1.12, 1.24, 1.36))
     groove = 0.002 * joint * o.deep(0.006, o.max(o.width(u), o.width(v)))
@@ -417,7 +419,9 @@ def wall(o, P, N, px, c):
     out = tint(out, low * 0.5, (1.0, 0.96, 0.90))
     out = tint(out, lime, (1.5, 1.52, 1.55))
     out = tint(out, tail * plug, (1.0, 0.92, 0.82))
-    groove = 0.0013 * joint * o.deep(0.0045, o.max(wu, wv)) + hole * (0.012 - 0.011 * plug) * o.deep(0.017, px)
+    groove = 0.0013 * joint * o.deep(0.0045, o.max(wu, wv)) + hole * (0.012 - 0.011 * plug) * o.deep(
+        0.017, px
+    )
     return *out, 0.0 - 0.06 * lime, height - groove
 
 

@@ -83,6 +83,7 @@ SURF = {
     "wallF": surf(0.90, part=(0.05, 0.008), cast=cast(WALL, 0, FORM, top=8.3)),
     "wallB": surf(0.90, part=(0.05, 0.008), cast=cast(WALL, 0, (1.2, 3.8), (0, -1.45), -0.6, 0.05)),
     "wallP": surf(0.90, part=(0.08, 0.02), cast=cast(WALL, 0, (3.0, 8.0), top=3.6, joints=0, holes=0)),
+    "freshC": surf(0.88, part=(0.06, 0.01), cast=cast(WALL, -12, FORM, foot=-20, top=1.0)),
     "wallK": surf(0.80, part=(0.12, 0.0), cast=cast(WALL, 0, (3.0, 8.0), top=4.3, joints=0, holes=0)),
     "kerbC": surf(0.90, part=(0.06, 0.008), cast=cast(WALL, 0, (1.22, 4.0), (0, -1.4), -1.2, 0.27)),
     "slabT": surf(0.90, 4, (0.14, 0.14, 0.14), 0.05, part=(0.72, -0.06), cast=cast(SLAB, 11.9, joints=0)),
