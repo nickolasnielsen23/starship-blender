@@ -796,17 +796,20 @@ def control_skid(K, x, burner_x, head=None):
 
 
 def harness(K, x, y, z):
-    """Cables from the sensors on a generator's head to the tray under its control boxes, side by side
-    (canopy frame; x, y, z = manifold axis). Which sensor each one serves is a guess."""
-    head = V(x, y, z + farmparts.HEAD)
-    for i, a in enumerate((165, 190, 215, 240, 262)):
-        out = V(math.cos(math.radians(a)), math.sin(math.radians(a)), 0)
-        q = head + out * 0.2 - UP * (0.1 + 0.07 * i)
-        p, u = q + out * 0.14, x - 0.92 + 0.05 * i  # the highest one goes furthest, so that none cross
-        path = [q - out * 0.05, p, V(p[0], y - 0.6, p[2]), V(u, y - 0.6, p[2]), V(u, y - 0.6, GRADE + 0.12)]
-        farmparts.lead(K, path, 0.012, m="sleeveF" if i == 2 else "rubber", bend=0.09)
+    """Cables from a generator to the tray under its control boxes, side by side (canopy frame; x, y, z =
+    manifold axis): one from the igniter, two from the sensor ports on the ring manifold. That there are
+    three is a guess."""
+    k = y - 0.625
+    ports = [(farmparts.unit(V(-1, 0.55, 0.06)), 0.385, farmparts.HEAD + 0.15, 1.57, "sleeveF")]
+    ports += [(farmparts.ray(a), 0.34, 1.155, h, "rubber") for a, h in ((2.3, 1.25), (3.9, 1.08))]
+    for i, (out, reach, base, h, m) in enumerate(ports):
+        q = V(x, y, z + base) + out * reach
+        e, u = q + out * 0.06, x - 0.92 + 0.1 * i  # the highest one goes furthest, so that none cross
+        w = x - 0.385
+        path = [q, e, V(w, e[1], z + h), V(w, k, z + h), V(u, k, z + h), V(u, k, GRADE + 0.12)]
+        farmparts.lead(K, path, 0.012, m=m, bend=0.06)
     for h in (0.5, 0.95, 1.4):
-        K.mat("zinc").beam((x - 0.98, y - 0.618, GRADE + h), (x - 0.66, y - 0.618, GRADE + h), 0.03, 0.006)
+        K.mat("zinc").beam((x - 0.98, k - 0.016, GRADE + h), (x - 0.66, k - 0.016, GRADE + h), 0.03, 0.006)
 
 
 def canopy(K, a, b, roof, bays, first, manifold):

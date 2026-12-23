@@ -1310,26 +1310,21 @@ def generator_body(K):
         hose(K, [d * 0.42 + Z * (h - 0.41), d * 0.42 + Z * (h - 0.55), d * 0.24 + Z * (h - 0.62)], 0.02, 0.08)
         K.mat("bareF")
         turn(K, [(0.18, 0.036), (0.225, 0.034), (0.25, 0.026)], (0, 0, h - 0.62), d, 14)
-    # hooked thin tubes over the head, a loop of sleeved cables and one of tubing round it
+    # purge ring round the neck: hooked thin tubes lead from it over the edge into the head, and its supply
+    # comes from the nitrogen line
+    ring, q = h - 0.10, 0.315
     K.mat("tubing")
-    for i, a in enumerate((0.1, 0.9, 1.7, 2.4, 4.3, 5.2)):
+    torus(K, (0, 0, ring), Z, q, 0.009, 44, 8)
+    for i, a in enumerate((0.1, 0.9, 1.7, 2.2, 4.3, 5.2)):
         d, t = ray(a), h + 0.40 + 0.05 * (i % 3)
-        e = d * (0.30 + 0.02 * (i % 2)) + Z * (h - 0.05)
-        line(
-            K, [d * 0.09 + Z * (h + 0.225), d * 0.09 + Z * t, d * 0.29 + Z * t, e, e - Z * 0.35], 0.007, 0.05
-        )
-    for q, dz, m, w in (
-        (0.285, 0.05, "sleeveF", 0.013),
-        (0.30, 0.30, "sleeveF", 0.011),
-        (0.315, -0.10, "tubing", 0.009),
-    ):
-        turns = np.linspace(0.3, 6.3, 14)
-        pts = [ray(t) * q + Z * (h + dz + 0.03 * math.sin(3 * t + dz * 9)) for t in turns]
-        K.mat(m)
-        bent(K, pts, w, 0.07, 8, 3)
-        K.mat("zinc")
-        for p in pts[1::4]:
-            K.beam(p, V(p[0] * 0.5, p[1] * 0.5, min(p[2], h + 0.21)), 0.014, 0.004)
+        line(K, [d * 0.09 + Z * (h + 0.225), d * 0.09 + Z * t, d * q + Z * t, d * q + Z * ring], 0.007, 0.05)
+        turn(K, [(-0.012, 0.014), (0.02, 0.014), (0.022, 0.011), (0.034, 0.011)], d * q + Z * ring, Z, 6)
+    d = ray(1.2) * q + Z * ring
+    line(K, [d, d + Z * 0.12, (d[0], 0.95, ring + 0.12), (0, 0.95, ring + 0.12), (0, 0.95, v)], 0.008, 0.05)
+    turn(K, [(0.08, 0.022), (0.10, 0.022), (0.102, 0.015), (0.125, 0.015)], (0, 0.95, v), Z, 6)
+    K.mat("zinc")
+    for a in (0.5, 2.0, 3.55, 5.0):
+        K.beam(ray(a) * (q + 0.012) + Z * ring, ray(a) * 0.16 + Z * ring, 0.014, 0.004)
 
 
 def nitrogen_line(K, v):
@@ -1387,10 +1382,34 @@ def generator_stand(K, g):
         K.beam((-0.36, y, z), (0.36, y, z), w)
     for s in (-0.19, 0.18):
         inset(K, parts.junction_box, (s, -0.735, top + 0.03), -Y, k=0.6, m="grey")
-        K.mat("sleeveF" if s < 0 else "rubber")
-        for w in (-0.05, 0.03):
-            path = [(s + w, -0.80, top - 0.12), (s + w, -0.80, top - 0.30), (s * 0.6 + w, -0.45, top - 0.32)]
-            bent(K, [*path, (s * 0.75 + w, -0.28, top + 0.1), (s * 0.9 + w, -0.27, 1.42)], 0.011, 0.09, 8, 4)
+    # cables of the boxes: the left one reads the two transmitters, the right one switches the inlet valves
+    a, b = top - 0.12, top - 0.30
+    for m, path in (
+        ("sleeveF", [(-0.16, -0.40, b), (-0.16, -0.36, 1.36), (-0.21, -0.145, 1.36), (-0.208, -0.132, 1.45)]),
+        (
+            "sleeveF",
+            [
+                (-0.235, -0.42, b),
+                (-0.235, -0.38, 1.3),
+                (-0.3, -0.2, 1.42),
+                (-0.262, -0.06, 1.44),
+                (-0.243, -0.052, 1.55),
+            ],
+        ),
+        ("rubber", [(0.21, -0.40, b), (0.21, -0.34, 1.0), (0.40, -0.27, 1.06), (0.4585, -0.2505, 1.21)]),
+        (
+            "rubber",
+            [
+                (0.15, -0.46, b),
+                (0.17, -0.44, 0.98),
+                (0.47, -0.42, 0.98),
+                (0.47, 0.27, 0.98),
+                (0.4454, 0.2731, 1.21),
+            ],
+        ),
+    ):
+        u = {-0.16: -0.16, -0.235: -0.24, 0.21: 0.21, 0.15: 0.13}[path[0][0]]
+        lead(K, [(u, -0.80, a), (u, -0.80, b), *path], 0.011, m=m, bend=0.07)
 
 
 def control_boxes(K, g):
