@@ -233,10 +233,10 @@ def loading_yard(K):
             swept(
                 K,
                 [
-                    (x, y + 0.55, z),
-                    (x, y + 0.55, z + 0.3 + 0.07 * k),
-                    (287.5 + u, y + 0.55, z + 0.3 + 0.07 * k),
-                    (287.5 + u, y + 0.55, SLAB + 0.25),
+                    (x, y + 0.45 + 0.1 * k, z),
+                    (x, y + 0.45 + 0.1 * k, z + 0.3 + 0.07 * k),
+                    (287.5 + u, y + 0.45 + 0.1 * k, z + 0.3 + 0.07 * k),
+                    (287.5 + u, y + 0.45 + 0.1 * k, SLAB + 0.25),
                 ],
                 0.04,
                 0.12,
@@ -653,13 +653,13 @@ def arm_risers(K):
     for x in np.arange(a + 3.8, b - 0.3, 3.1):
         flange(K, (x - 0.09, 38.3, top), (x + 0.09, 38.3, top), 0.16)
     # thinner jacketed line behind it on the same posts
-    K.mat("weathered").tube((a, 38.75, 2.6), (b, 38.75, 2.6), 0.09, 18)
-    straight(K, [(a, 38.75, 2.6), (b, 38.75, 2.6)], {}, 0.11, 3.1, 1.4)
+    K.mat("weathered").tube((a, 38.6, 2.05), (b, 38.6, 2.05), 0.09, 18)
+    straight(K, [(a, 38.6, 2.05), (b, 38.6, 2.05)], {}, 0.11, 3.1, 1.4)
     for x, s in ((a, -1), (b, 1)):
-        blind(K, (x, 38.75, 2.6), (s, 0, 0), 0.09)
+        blind(K, (x, 38.6, 2.05), (s, 0, 0), 0.09)
     for x in np.arange(a + 0.6, b, 3.1):
         pumpparts.bracket_post(
-            K, (x, 38.525, SLAB), h=round(top - 0.16 - SLAB, 2), low=round(2.6 - 0.11 - SLAB, 2)
+            K, (x, 38.525, SLAB), h=round(top - 0.16 - SLAB, 2), low=round(2.05 - 0.11 - SLAB, 2)
         )
 
 
@@ -700,12 +700,12 @@ def gap_skids(K):
 
 
 def tank_ends(K):
-    """Second and third pipe and vent post at the north end of the long tanks x = 104 to 146.
+    """Second pipe and vent post at the north end of the long tanks x = 104 to 146; rackfield.py has the rest.
 
     Places from the photo of 13 December for these seven; the tanks further west are out of it and get none.
     The height of the pipes is a guess, about that of the rack's lower pipes."""
     for x in STORAGE[5:12]:
-        pumpparts.tank_end(K, (x, 29.0, SLAB), lower=round(LOWER - SLAB, 2))
+        pumpparts.tank_end(K, (x, 28.95, SLAB))
     for x in (128.1, 141.0):  # two walkways between the tanks
         z = 1.5
         steelwork.grating(K, (x - 0.8, 25.7, z), a=1.6, b=4.7, m="steelD")

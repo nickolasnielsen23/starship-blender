@@ -383,6 +383,11 @@ def pump_row(K, o, yaw, n, pitch, big, stop, joined):
     K.frame(*PLAN)
 
 
+def pad(K):
+    """Top of the concrete pad in the frame that is being drawn in: some start on the pad, others below it."""
+    return round(PAD - float(K.T[2, 3]), 3)
+
+
 def cabinet_stand(K, x, y):
     """Five white cabinets side by side on a low stand south of the south row, with a grey panel beside them.
 
@@ -411,7 +416,7 @@ def cabinet_stand(K, x, y):
 
 def saddle(K, c, r, m="shelltan"):
     """Saddle on its braced frame under a round shell along y with its axis at c, down to the pad."""
-    pumpparts.saddle(K, c, r=r, h=round(c[2] - PAD, 2), m=m)
+    pumpparts.saddle(K, c, r=r, h=round(c[2] - pad(K), 2), m=m)
 
 
 def clad_vessel(K, x, y0, y1, z, r, seams, nozzles, top, mat="cladding"):
@@ -420,7 +425,7 @@ def clad_vessel(K, x, y0, y1, z, r, seams, nozzles, top, mat="cladding"):
     nozzles: places along y of the flanged necks that carry the header at height top."""
     seams, necks = (tuple(round(y - y0, 2) for y in q) for q in (seams, nozzles))
     look = {"length": round(y1 - y0, 2), "r": r, "seams": seams, "necks": necks}
-    pumpparts.clad_vessel(K, (x, y0, z), **look, neck=round(top - z, 2), m=mat, stand=round(z - PAD, 2))
+    pumpparts.clad_vessel(K, (x, y0, z), **look, neck=round(top - z, 2), m=mat, stand=round(z - pad(K), 2))
 
 
 def weld(K, c, d, r):
@@ -453,14 +458,14 @@ def open_stack(K, c, r, z0, z1):
 
 def lattice_tower(K, x, y, top):
     """Slim laced tower under a header, with a cradle on top."""
-    pumpparts.lattice_tower(K, (x, y, PAD), h=round(top - PAD, 2))
+    pumpparts.lattice_tower(K, (x, y, pad(K)), h=round(top - pad(K), 2))
 
 
 def t_post(K, x, y, under, wide=0.5, along="x"):
     """Post with a foot plate and a cross head with guide plates under a pipe whose underside is at
     `under`."""
     way = (1, 0, 0) if along == "x" else (0, 1, 0)
-    pumpparts.pipe_post(K, (x, y, PAD), way, h=round(under - PAD, 2), wide=wide)
+    pumpparts.pipe_post(K, (x, y, pad(K)), way, h=round(under - pad(K), 2), wide=wide)
 
 
 def black_run(K, pts, r, bend=0.0, pitch=5.6, first=1.0):
@@ -1069,15 +1074,15 @@ def jacketed(K, pts, r, pitch=1.35):
 
 
 def instrument_stand(K, p, tubes):
-    """Post with a transmitter on its manifold; thin tubing runs from it to each point in tubes."""
+    """Post with a transmitter on its manifold; thin tubing runs along the deck to each point in tubes."""
     x, y, z = p
     pumpparts.instrument_post(K, p)
     K.mat("tubing")
     for k, q in enumerate(tubes):
         o = 0.05 * (k - (len(tubes) - 1) / 2)
-        top = max(z + 1.8, q[2] + 0.25)
-        a = V(x + 0.05, y + o, z + 1.05)
-        path = [a, a - V(0, 0, 0.12), a + V(-0.12, 0, -0.12), (x - 0.07, y + o, top), (q[0], q[1], top), q]
+        low, side = z + 0.07 + 0.03 * k, q[0] + math.copysign(0.42 + 0.05 * k, x - q[0])
+        path = [(x + 0.05, y + o, z + 1.05), (x + 0.05, y + o, low), (side, y + o, low), (side, q[1], low)]
+        path += [(side, q[1], q[2] + 0.12), (q[0], q[1], q[2] + 0.12), q]
         parts.line(K, path, 0.0095, 0.05, 7)
 
 
@@ -2164,8 +2169,8 @@ def small_lines(K):
                 (16.6, -21.75, PAD),
                 (16.6, -21.75, z),
                 (61.3, -21.75, z),
-                (60.95, 33.2, z),
-                *north_lane(33.2, z, 146.4),
+                (60.95, 33.7, z),
+                *north_lane(33.7, z, 146.4),
                 (146.4, 32.75, FLOOR),
             ],
             0.2,
@@ -2332,8 +2337,9 @@ def storage(K):
         swept(K, [(x + 0.8, y + 0.3, z), (x + 0.8, 29.3, z), (x + 0.8, 29.3, 1.2)], 0.1, 0.3, 12)
         head_pipes(K, x, n)
         hand_valve(K, (x + 1.25, 29.6, 0.7), (1, 0, 0), 0.14)
-        K.mat("black").tube((x - 2.6, 28.5, 0), (x - 2.6, 28.5, 7.4), 0.09, 12)  # vent post beside the head
-        K.tube((x - 2.6, 28.5, 7.4), (x - 2.6, 28.5, 7.5), 0.15, 12)
+        if not 5 <= i < 12:  # vent post beside the head; farm1.py draws the other seven
+            K.mat("black").tube((x - 2.6, 28.5, 0), (x - 2.6, 28.5, 7.4), 0.09, 12)
+            K.tube((x - 2.6, 28.5, 7.4), (x - 2.6, 28.5, 7.5), 0.15, 12)
     # in the gap: a 20 foot container, two upright vessels, a 40 foot unit with three fans and a long cabinet
     container(K, 84.9, -1.85, 5.9, 2.7)
     for x, y in ((86.0, 5.7), (87.0, 7.5)):
@@ -2420,7 +2426,7 @@ def east_yard(K):
                 pumpparts.saddle(K, (c + e, 38, 0.95), (0, 1, 0), r=0.26, h=0.69)
             parts.nozzle(K, (c, 38, 1.2), (0, 0, 1), (1, 0, 0), 0.7, m="flangegrey")
             K.mat("tubing")
-            swept(K, [(c, 38.0, 1.4), (c, 38.0, 5.1), (c, 41.4, 5.1), (c, 41.4, 0)], 0.055, 0.2, 14, 6)
+            swept(K, [(c, 38.0, 1.4), (c, 38.0, 4.82), (c, 41.4, 4.82), (c, 41.4, 0)], 0.055, 0.2, 14, 6)
             hand_valve(K, (c, 41.4, 1.1), (0, 0, 1), 0.055)
             parts.gauge(K, (c + 0.3, 38, 1.19), (0, -1, 0))
     for x in ARMS:
@@ -2434,18 +2440,18 @@ def east_yard(K):
         flange(K, (x, 37.5, 0.9), (x, 37.3, 0.9), 0.2)
         pumpparts.pipe_post(K, (x, 41.2, 0), (0, 1, 0), h=6.49, wide=0.6)
         pumpparts.strap(K, (x, 41.2, 6.69), (0, 1, 0), k=0.8)
-    for u0, u1 in (
-        (STACKS[0] - 3, STACKS[-1] + 3),
-        (ARMS[0] - 3, ARMS[-1] + 3),
+    for u0, u1, ys in (
+        (STACKS[0] - 3, STACKS[-1] + 3, (38.7, 39.3)),
+        (ARMS[0] - 3, ARMS[-1] + 3, (38.65, 39.55)),  # either side of the risers
     ):  # two thin headers over the ends
-        for y in (38.7, 39.3):
+        for y in ys:
             K.mat("weathered").tube((u0, y, 5.1), (u1, y, 5.1), 0.065, 16)
             straight(K, [(u0, y, 5.1), (u1, y, 5.1)], {}, 0.08, 6.2, 1.1)
             blind(K, (u0, y, 5.1), (-1, 0, 0), 0.065)
             blind(K, (u1, y, 5.1), (1, 0, 0), 0.065)
         for x in np.arange(u0 + 1.2, u1, 3.1):
-            pumpparts.pipe_post(K, (x, 39.0, 0), (0, 1, 0), h=5.02, wide=1.0)
-            for y in (38.7, 39.3):
+            pumpparts.pipe_post(K, (x, sum(ys) / 2, 0), (0, 1, 0), h=5.02, wide=round(ys[1] - ys[0] + 0.4, 2))
+            for y in ys:
                 parts.u_bolt(K, (x, y, 5.1), (1, 0, 0), k=0.8)
     for x, side in WIDE:
         tankparts.wide_tank(K, x, 37.0, AXIS + 1.8 - FLOOR, side, pipe=side < 0)

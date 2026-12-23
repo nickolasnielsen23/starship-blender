@@ -683,14 +683,9 @@ def pump_head(K, big=True, m="weathered"):
         down = q + s * 0.12 - Z * (h - 0.16)
         bent(K, [p + o * 0.05, q, q + s * 0.12, down, down + o * 0.2], 0.0105, 0.04, 8, 4)
         sub(K, parts.lever_valve, p + o * 0.14, o, Z, 0.8)
-    # braided hoses in loops between the barrel, the seal and the lantern
+    # two braided hoses, close to the body, from taps on the barrel up to the seal
     r1 = r + 0.02
-    for a0, h0, a1, h1, far, low in (
-        (35, 0.62, 65, 1.42, 0.6, 0.5),
-        (62, 0.62, 20, 1.56, 0.48, 0.62),
-        (172, 0.6, 140, 1.4, 0.56, 0.46),
-        (330, 0.6, 300, 1.46, 0.54, 0.5),
-    ):
+    for a0, h0, a1, h1, far, low in ((35, 0.62, 52, 1.42, 0.3, 0.7), (172, 0.6, 155, 1.4, 0.3, 0.68)):
         path = [around(a0, r - 0.01, h0), around(a0, r + 0.28, h0), around((a0 + a1) / 2, r + far, low)]
         path += [around(a1, r1 + 0.32, (h1 + low) / 2), around(a1, r1 + 0.16, h1), around(a1, r1 - 0.16, h1)]
         K.mat("hoseR")
@@ -1253,36 +1248,6 @@ def discharge_set(K, m="weathered"):
             7,
             4,
         )
-    # red instrument hoses from the drive down to the deck
-    K.mat("hoseR")
-    bent(
-        K,
-        [
-            (0.14, -1.95, z + 1.02),
-            (0.32, -2.05, z + 0.98),
-            (0.44, -2.3, 0.62),
-            (0.46, -3.1, 0.3),
-            (0.95, -3.3, 0.06),
-        ],
-        0.013,
-        0.2,
-        8,
-        5,
-    )
-    bent(
-        K,
-        [
-            (0.14, -1.6, z + 0.98),
-            (0.36, -1.5, z + 0.8),
-            (0.42, -1.2, 0.72),
-            (0.38, -0.9, 0.22),
-            (0.95, -0.8, 0.05),
-        ],
-        0.013,
-        0.2,
-        8,
-        5,
-    )
 
 
 # ---- steel under the pump rows
@@ -2052,19 +2017,8 @@ def cap_drive(K, m="orange"):
         0.018,
     )
     line(K, [(-0.04, -0.15, -0.06), (-0.12, -0.15, -0.06), (-0.12, -0.15, -0.26)], 0.008, 0.03)
-    a = [
-        (-0.06, -0.03, 0.22),
-        (-0.2, -0.1, 0.25),
-        (-0.36, -0.14, 0.12),
-        (-0.33, -0.17, -0.12),
-        (-0.05, -0.2, -0.1),
-    ]
-    sheath(K, a, 0.02, 0.1)
     sheath(
-        K,
-        [(0.07, 0.03, 0.22), (0.2, 0.12, 0.24), (0.3, 0.2, 0.0), (0.24, 0.2, -0.3), (0.05, 0.13, -0.23)],
-        0.02,
-        0.1,
+        K, [(-0.06, -0.03, 0.22), (-0.17, -0.05, 0.22), (-0.17, -0.2, -0.1), (-0.05, -0.2, -0.1)], 0.02, 0.08
     )
     K.mat("grey")
     rbox(K, (0.0, 0.105, -0.2), (0.09, 0.075, 0.09), 0.006)
@@ -2111,30 +2065,14 @@ def positioner(K, z=0.15):
         0.008,
         0.04,
     )
-    sheath(
-        K,
-        [
-            (-0.09, 0.06, 0.24),
-            (-0.3, 0.16, 0.28),
-            (-0.4, 0.24, -0.1),
-            (-0.3, 0.22, -0.5),
-            (-0.06, 0.16, -0.36),
-        ],
-        0.023,
-        0.14,
-    )
-    sheath(
-        K,
-        [
-            (-0.08, 0.0, 0.26),
-            (-0.24, -0.1, 0.44),
-            (-0.5, -0.24, 0.15),
-            (-0.4, -0.24, -0.45),
-            (-0.07, -0.16, -0.36),
-        ],
-        0.023,
-        0.14,
-    )
+    for s in (-1, 1):  # one short hose down to each gland box
+        path = [
+            (-0.09, 0.03 * s, 0.24),
+            (-0.21, 0.09 * s, 0.24),
+            (-0.21, 0.16 * s, -0.33),
+            (-0.06, 0.16 * s, -0.33),
+        ]
+        sheath(K, path, 0.023, 0.1)
     K.mat("grey")
     for y in (-0.15, 0.15):  # gland boxes on the bracket
         rbox(K, (0, y, -0.33), (0.12, 0.08, 0.14), 0.008)
@@ -2683,7 +2621,7 @@ def head_set(K, axis=5.4, m="tubing"):
         piped(K, [(u, -0.6, h), (u, y, h), (u, y, 1.3)], 0.06, 0.24, 14, 6)
         turn(K, [(-0.03, 0.1), (0.0, 0.1), (0.03, 0.07), (0.05, 0.06)], (u, 0, h), Y, 16)
         sub(K, joint, (u, 0.42, h), Y, Z, 0.6)
-        if i % 2:
+        if i % 2 or i == 4:  # no room for a handwheel beside the riser
             sub(K, joint, (u, y, h - 0.75), Z, X, 0.6)
         else:
             sub(K, small_gate, (u, y, h - 0.75), Z, Y, 0.6)
@@ -2696,7 +2634,7 @@ def head_set(K, axis=5.4, m="tubing"):
             sub(K, joint, (x, end + y, z), X, Z, r / 0.1)
         for x in (-2.0, 0.12):
             K.mat("black").beam((x, end + y, 0.0), (x, end + y, z - r), 0.07, 0.07)
-    for i in range(7):
+    for i in (0, 1, 2, 4, 5, 6):  # the tank's own riser stands in the middle
         u = -1.8 + 0.6 * i
         K.mat("tubing")
         path = [(u, end + 0.1, 1.3), (u, end + 0.3, 1.52), (u, end + 0.95, 1.52), (u, end + 1.1, 1.38)]
@@ -2708,24 +2646,19 @@ def head_set(K, axis=5.4, m="tubing"):
 
 
 @part
-def tank_end(K, low=0.88, lower=4.58, h=1.75):
-    """Two bare lines from the rack down to the foot of a storage tank with their valves, the frame round
-    them and a vent post. Origin on the slab under the tank's middle line, y = 0 at the lines' upright
-    parts."""
-    for off, r in ((0.95, 0.11), (-0.85, 0.14)):
-        K.mat("weathered")
-        piped(K, [(off, 6.0, lower), (off, 0, lower), (off, 0, low), (off, 0.85, low)], r, 0.32, 20, 8)
-        sub(K, joint, (off, 2.1, lower), Y, Z, r / 0.1)
-        sub(K, joint, (off, 0, 2.3), Z, X, r / 0.1)
-        capped(K, (off, 0.42, low), Y, r, "orange" if r < 0.12 else "driveRed", k=0.75)
-        sub(K, cap, (off, 0.92, low), Y, Z, r / 0.25, m="flangegrey", bolts=12)
-        K.mat("tubing")
-        turn(K, [(r - 0.01, 0.03), (r + 0.06, 0.024), (r + 0.1, 0.02)], (off, 0, 1.5), -Y, 12)
-        sub(K, parts.lever_valve, (off, -r - 0.15, 1.5), -Y, Z)
-        sub(K, parts.gauge, (off, -r - 0.2, 1.51), -Y)
-        goal_post(K, 0.75, off - 0.25, off + 0.25, low - r, 0, 0.09)
-        sub(K, parts.u_bolt, (off, 0.75, low), Y, k=r / 0.1)
-    sub(K, pod_frame, (-1.6, -0.55, 0), a=3.2, b=1.85, h=h, w=0.1)
+def tank_end(K, low=1.0, lower=4.98, reach=2.9, r=0.14):
+    """Bare line from a thick pipe on the rack (reach away) down to the header in the frame under a storage tank's head, and a vent post.
+    Origin on the slab under the tank's middle line, y = 0 at the line's upright part; low = axis of the
+    header it ends in."""
+    off = -0.85
+    K.mat("weathered")
+    piped(K, [(off, reach, lower), (off, 0, lower), (off, 0, low + 0.1)], r, 0.32, 20, 8)
+    sub(K, joint, (off, 1.6, lower), Y, Z, r / 0.1)
+    sub(K, joint, (off, 0, 2.3), Z, X, r / 0.1)
+    K.mat("tubing")
+    turn(K, [(r - 0.01, 0.03), (r + 0.06, 0.024), (r + 0.1, 0.02)], (off, 0, 2.75), Y, 12)
+    sub(K, parts.lever_valve, (off, r + 0.15, 2.75), Y, Z)
+    sub(K, parts.gauge, (off, r + 0.2, 2.76), Y)
     # vent post beside the head, held by a bracket
     x, y = -2.15, -0.8
     K.mat("flangegrey").tube((x, y, 0.02), (x, y, 6.95), 0.09, 16)
@@ -2737,7 +2670,7 @@ def tank_end(K, low=0.88, lower=4.58, h=1.75):
     for i in (-1, 1):
         for j in (-1, 1):
             hexnut(K, (x + i * 0.15, y + j * 0.15, 0.024), Z, 0.03, 0.8)
-    K.mat("black").beam((x, y, 3.05), (-1.55, -0.5, h - 0.02), 0.06, 0.06)
+    K.mat("black").beam((x, y, 3.05), (-2.1, -0.36, 1.86), 0.06, 0.06)
     parts.torus(K, (x, y, 3.05), Z, 0.1, 0.012, 18, 6)
 
 

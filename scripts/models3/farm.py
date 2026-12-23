@@ -789,33 +789,24 @@ def control_skid(K, x, burner_x, head=None):
     for i in range(5):  # from each cross line a tube rises and bends over to the generator
         v, z = -2.72 - 0.1 * i, GRADE + 0.42 + 0.15 * i
         u, a = x - 0.79 + 0.1025 * i, math.radians(205 - 32 * i)
-        end = head + V(0.15 * math.cos(a), 0.15 * math.sin(a), 0.02 + 0.03 * i)
-        path = [(u, v, z), (u, v, GRADE + 1.85 + 0.05 * i), (u + 0.1, v - 0.35, end[2] + 0.12), end]
+        end = head + V(0.15 * math.cos(a), 0.15 * math.sin(a), 0.22 - 0.05 * i)
+        path = [(u, v, z), (u, v, end[2]), end]
         K.mat("bareF" if i % 2 else "tubing")
         parts.line(K, path, 0.019, 0.12, 10)
 
 
-def harness(K, x, y, z, skid, seed):
-    """Loose cables and hoses round a generator (canopy frame; x, y, z = manifold axis, skid = x of its bay).
-
-    The obliques show a dense tangle here. Its amount and colours are read from them; every route is a
-    guess."""
-    rg = np.random.default_rng(seed)
+def harness(K, x, y, z):
+    """Cables from the sensors on a generator's head to the tray under its control boxes, side by side
+    (canopy frame; x, y, z = manifold axis). Which sensor each one serves is a guess."""
     head = V(x, y, z + farmparts.HEAD)
-    for i in range(14):
-        t = rg.uniform(0, 2 * math.pi)
-        out = V(math.cos(t), math.sin(t), 0)
-        a = head + out * 0.2 + UP * rg.uniform(-0.75, 0.15)
-        if i % 3 == 0:  # to the control boxes
-            b = V(x - 0.84 + rg.uniform(-0.25, 0.25), y - 0.2, GRADE + rg.uniform(1.5, 1.8))
-        elif i % 3 == 1:  # north to the control skid
-            b = V(skid + rg.uniform(-0.8, 0.8), -3.1, GRADE + rg.uniform(0.5, 2.2))
-        else:  # up to the louvres
-            b = V(x + rg.uniform(-0.9, 0.9), rg.choice((-3.4, -4.3)), 4.55)
-        m = a + (b - a) * rg.uniform(0.4, 0.6) + out * 0.15 - UP * rg.uniform(0.1, 0.45)
-        r = rg.uniform(0.012, 0.024)
-        colour = ("rubber", "rubber", "sleeveF", "rubber", "braidF", "tubing", "sleeveF")[i % 7]
-        farmparts.lead(K, [a, a + out * 0.22, m, b], r, m=colour)
+    for i, a in enumerate((165, 190, 215, 240, 262)):
+        out = V(math.cos(math.radians(a)), math.sin(math.radians(a)), 0)
+        q = head + out * 0.2 - UP * (0.1 + 0.07 * i)
+        p, u = q + out * 0.14, x - 0.92 + 0.05 * i  # the highest one goes furthest, so that none cross
+        path = [q - out * 0.05, p, V(p[0], y - 0.6, p[2]), V(u, y - 0.6, p[2]), V(u, y - 0.6, GRADE + 0.12)]
+        farmparts.lead(K, path, 0.012, m="sleeveF" if i == 2 else "rubber", bend=0.09)
+    for h in (0.5, 0.95, 1.4):
+        K.mat("zinc").beam((x - 0.98, y - 0.618, GRADE + h), (x - 0.66, y - 0.618, GRADE + h), 0.03, 0.006)
 
 
 def canopy(K, a, b, roof, bays, first, manifold):
@@ -863,7 +854,7 @@ def canopy(K, a, b, roof, bays, first, manifold):
         x = first + pitch * i
         control_skid(K, bay * (i + 0.5), x, (x, y, z + farmparts.HEAD))
         farmparts.generator(K, (x, y, z))
-        harness(K, x, y, z, bay * (i + 0.5), 100 * bays + i)
+        harness(K, x, y, z)
         farmparts.low_saddle(K, (x, y, z), R=0.37, h=z - g)
         K.mat("pipeB")
         for s in (-0.42, 0.42):
@@ -1577,26 +1568,24 @@ def main_rack(K):
         )
         for s in (-0.86, 0.56):
             flange(K, at(u + s, -0.66, tier), d, 0.11, 8)
-    # thin tubes and cables from the front tier down behind each canopy bay, to the control skids. The photos
-    # of 25 November and 7 December show them as a dark tangle; the single routes are guesses.
-    rg = np.random.default_rng(7)
+    # thin tubes and cables from the front tier down behind each canopy bay to the control skids, side by side
+    # and held by two channels; how many there are is read from the photos, where each one goes is a guess
     for c in (*(1.4 + 2.37 * i for i in range(4)), *(29.95 + 2.35 * i for i in range(3))):
         farmparts.tube_bulkhead(K, at(c, -1.6, 2.6), d)
         for i in range(17):
             cable, (o, z) = i > 12, farmparts.tube_place(i)
-            s = rg.uniform(-0.2, 0.2, 2) * (2.0 if cable else 1)
-            u, v = c + o + rg.uniform(-0.15, 0.15), rg.uniform(-1.12, -0.85)
             r = 0.011 if cable else (0.01, 0.013, 0.016)[i % 3]
             colour = "rubber" if cable else ("bareF", "tubing", "steelD", "bareF", "braidF")[i % 5]
+            v, u = -1.33 - 0.045 * (i % 3), c + o
             way = [
-                at(u, v, tier - 0.04),
-                at(u + s[0] * 0.4, v - 0.1, tier - rg.uniform(0.3, 0.5)),
-                at(u + s[0], v - 0.2, tier - rg.uniform(0.8, 1.1)),
-                at(c + o, -1.36, 2.6 + z + 0.1),
-                at(c + o, -1.45, 2.6 + z),
-                at(c + o, -1.57, 2.6 + z),
+                at(u, -0.98, tier - 0.04),
+                at(u, -0.98, tier - 0.3 - 0.06 * (i % 3)),
+                at(u, v, tier - 0.3 - 0.06 * (i % 3)),
             ]
-            farmparts.lead(K, way, r, m=colour, bend=0.12)
+            way += [at(u, v, 2.6 + z), at(u, -1.57, 2.6 + z)]
+            farmparts.lead(K, way, r, m=colour, bend=0.07)
+        for z in (3.6, tier - 0.75):
+            farmparts.strut(K, at(c - 1.12, -1.29, z), at(c + 1.12, -1.29, z), UP)
     # feeds from the vertical tanks, stack skids and a finned panel north of the rack
     for x, y, u, tank in ((34.52, 112.65, 6.95, (31.68, 115.6)), (53.72, 116.7, 26.38, (55.72, 121.22))):
         p, j = V(x, y, 0), at(u, 0.18, 0)
@@ -1728,9 +1717,8 @@ def stack_skid(K, x, y, riser):
     for u in (-0.55, 0.08):
         parts.control_valve(K, (u, 1.62, 0.5), (0, 1, 0), k=1.05, top="blue")
         blind(K, (u, 1.88, 0.5), (0, 1, 0), 0.1)
-        K.mat("bareF").pipe([(u, 1.38, 0.5), (u, 0.12, 0.5), (u, 0.12, -0.02)], 0.09, 20)
-        flange(K, (u, 1.05, 0.5), (0, 1, 0), 0.09)
-        farmparts.prop(K, (u, 0.55, 0.5), (0, 1, 0), 0.09, 0.0)
+        K.mat("bareF").pipe([(u, 1.38, 0.5), (u, 0.98, 0.5), (u, 0.98, -0.02)], 0.09, 20)
+        flange(K, (u, 1.3, 0.5), (0, 1, 0), 0.09)
         parts.junction_box(K, (u + 0.24, 1.72, 1.2), (0, 1, 0), k=0.5, m="grey", glands=2)
         farmparts.strut(K, (u + 0.24, 1.698, 0.0), (u + 0.24, 1.698, 1.4), (0, 1, 0))
         farmparts.lead(K, [(u + 0.24, 1.74, 1.08), (u + 0.24, 1.6, 0.9), (u + 0.08, 1.52, 0.95)], 0.01)
@@ -2364,7 +2352,9 @@ def hall_bridge(K):
         u = 8.3 + 1.2 * k
         if min(abs(u - w) for w in us) < 0.3:
             u += 0.4
-        K.mat("bareF").pipe([(u, 17.4, 6.34), (u, 15.95, 6.34), (u, 15.95, YARD + 0.2)], 0.06, 12)
+        K.mat("bareF").pipe(
+            [(u, 16.6, 6.34), (u, 16.6, 6.0), (u, 15.95, 6.0), (u, 15.95, YARD + 0.2)], 0.06, 12
+        )
         hall_valve(K, u, 15.95, 0.06, "blue" if k in (1, 4) else "steelD")
 
 
