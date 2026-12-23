@@ -1,9 +1,10 @@
 """Detailed parts of the booster's hull, built like those of parts.py: one mesh, many copies.
 
-Unless a docstring says otherwise a part's origin is on the hull's axis, x points outwards through the middle of
-the part and z up, so a part is placed with at = (0, 0, height) and x = the direction of its azimuth.
-Shapes are from photos of Booster 19 (March 2026), of sister hulls and of the first V3 grid fin (August 2025).
-Later details are from ground-level photos of 2026. What none of these show is called a guess at the part."""
+Unless a docstring says otherwise a part's origin is on the hull's axis, x points outwards through the
+middle of the part and z up, so a part is placed with at = (0, 0, height) and x = the direction of its
+azimuth. Shapes are from photos of Booster 19 (March 2026), of sister hulls and of the first V3 grid fin
+(August 2025). Later details are from ground-level photos of 2026. What none of these show is called a
+guess at the part."""
 
 import math
 
@@ -74,6 +75,14 @@ def loops(n, m, closed=True):
 
 def caps(n, m):
     return [tuple(range(m)), tuple((n - 1) * m + i for i in range(m))]
+
+
+def sheet_faces(n):
+    """Faces of a curved plate of 2 x n points: its back, then its front."""
+    top = [(2 * n + i, 2 * n + i + 1, 3 * n + i + 1, 3 * n + i) for i in range(n - 1)]
+    low = [(i, i + 1, 2 * n + i + 1, 2 * n + i) for i in range(n - 1)]
+    high = [(n + i, 3 * n + i, 3 * n + i + 1, n + i + 1) for i in range(n - 1)]
+    return [*top, *low, *high, (0, 2 * n, 3 * n, n), (n - 1, 2 * n - 1, 4 * n - 1, 3 * n - 1)]
 
 
 def hoop(K, r, z, tube, n=72, m=6, a0=0.0, a1=360.0):
@@ -182,8 +191,9 @@ def pad(K, z, w, h, y=0.0, t=0.012, screw=0.016):
 
 @part
 def hull_ring(K):
-    """One steel ring, from the weld below it (z = 0) to the next: that weld's thin bead and heat tint, 200 columns
-    of spot welds, doubled next to the seams, and the ring's own upright seam under a strip held by zigzag welds."""
+    """One steel ring, from the weld below it (z = 0) to the next: that weld's thin bead and heat tint, 200
+    columns of spot welds, doubled next to the seams, and the ring's own upright seam under a strip held by
+    zigzag welds."""
     w, tint = 0.010, 0.045
     K.mat("stainless").lathe((0, 0, tint), (0, 0, RING - tint), [(0, R), (1, R)], SIDES, False)
     K.mat("boTint")
@@ -261,22 +271,13 @@ def stringer(K, m="steel"):
 
 @part
 def vent_port(K, hole=0.17, cap=0):
-    """Round port in the hull: octagonal doubler plate with rows of slot welds, raised rim and, with cap=1, a
-    domed plug; else a dark throat. hole = its radius; the plate grows with it. The throat's inside is a guess."""
+    """Round port in the hull: octagonal doubler plate with rows of slot welds, raised rim and, with cap=1,
+    a domed plug; else a dark throat. hole = its radius; the plate grows with it. The throat's inside is a
+    guess."""
     k = hole / 0.17
     c = X * R
     a, b = 0.40 * k, 0.33 * k  # half width and height of the plate
     q = 0.17 * k  # cut corner
-    out = [
-        (-a, -b + q),
-        (-a + q, -b),
-        (a - q, -b),
-        (a, -b + q),
-        (a, b - q),
-        (a - q, b),
-        (-a + q, b),
-        (-a, b - q),
-    ]
 
     def bow(y, z, off):
         return V(math.sqrt(R * R - y * y) + off, y, z)
@@ -395,9 +396,9 @@ BOX = math.degrees(0.115 / R)  # half width of a clip box
 
 @part
 def aft_hoops(K):
-    """Nine degrees of the pipework round the aft end, a clip box in the middle: two thin ring pipes on braced
-    standoffs with a wire harness between them, three tubes with copper-coloured couplings that run through the
-    boxes, the fat jointed pipe the boxes sit on, and the lowest pipe."""
+    """Nine degrees of the pipework round the aft end, a clip box in the middle: two thin ring pipes on
+    braced standoffs with a wire harness between them, three tubes with copper-coloured couplings that run
+    through the boxes, the fat jointed pipe the boxes sit on, and the lowest pipe."""
     K.mat("boPipe")
     for z, r, tube in HIGH_PIPES:
         hoop(K, r, z, tube, 5, 12, -4.5, 4.5)
@@ -508,9 +509,9 @@ def aft_hoops(K):
 
 @part
 def hoop_saddle(K):
-    """What hangs on the lowest ring pipe at every engine: a band clamp, a small flanged filter on top with bent
-    tubes to both sides, a three-cornered bracket with its pin below, and a feed tube with a clamped valve that
-    runs down past the engine's cover and under the hull's edge."""
+    """What hangs on the lowest ring pipe at every engine: a band clamp, a small flanged filter on top with
+    bent tubes to both sides, a three-cornered bracket with its pin below, and a feed tube with a clamped
+    valve that runs down past the engine's cover and under the hull's edge."""
     z, r, tube = LOW_PIPES[0]
     K.mat("boSheet")
     band = [(-0.03, tube + 0.002), (-0.03, tube + 0.010), (0.03, tube + 0.010), (0.03, tube + 0.002)]
@@ -621,8 +622,9 @@ def root_angle(K, h):
 
 @part
 def chine_row(K, h=1.83):
-    """One ring's length of a chine: sheet pressed to slats that end in small arrow-shaped folds, bolted edges on
-    both sides, the folded ridge, and a flat strip with two rows of screws over the joint at its lower end."""
+    """One ring's length of a chine: sheet pressed to slats that end in small arrow-shaped folds, bolted
+    edges on both sides, the folded ridge, and a flat strip with two rows of screws over the joint at its
+    lower end."""
     root_angle(K, h)
     ribs = round(h / 0.13)
     for s in (-1, 1):
@@ -659,9 +661,9 @@ def sheet(K, pts, n, t=0.010, back=0.03):
 
 @part
 def chine_foot(K):
-    """Lower end of a chine, 0.85 m high: ribbed sides, a slanting brown underside with welded stiffeners, and a
-    bottom plate from which bent steel tubes go to the two thin ring pipes, 0.35 and 0.61 m below, and taped orange
-    cables loop back to the hull."""
+    """Lower end of a chine, 0.85 m high: ribbed sides, a slanting brown underside with welded stiffeners,
+    and a bottom plate from which bent steel tubes go to the two thin ring pipes, 0.35 and 0.61 m below,
+    and taped orange cables loop back to the hull."""
     h, x1 = 0.85, 5.05  # height; radius where the slanting underside meets the bottom
     w = HALF * (RIDGE - x1) / (RIDGE - ROOT)
     tip = V(RIDGE, 0, h)
@@ -725,8 +727,8 @@ def chine_foot(K):
 
 @part
 def chine_head(K, low=0.17):
-    """Upper end of a chine: a plain piece low high, then a wedge of 2.6 m with ribbed sides, a small grille in each,
-    and a bright bolted cap plate on its slope with a dark window in it."""
+    """Upper end of a chine: a plain piece low high, then a wedge of 2.6 m with ribbed sides, a small
+    grille in each, and a bright bolted cap plate on its slope with a dark window in it."""
     h = low + 2.6
     foot, top = V(RIDGE, 0, low), V(ROOT, 0, h)
     root_angle(K, h)
@@ -784,8 +786,8 @@ def chine_head(K, low=0.17):
 
 @part
 def raceway(K, w=0.16, length=1.8):
-    """One length of cable cover from z = 0 up: ribbed channel w wide, a strap over the joint at its lower end, feet
-    with screws, and the clip box beside it with its glands and cables."""
+    """One length of cable cover from z = 0 up: ribbed channel w wide, a strap over the joint at its lower
+    end, feet with screws, and the clip box beside it with its glands and cables."""
     out = 0.14
     y = w / 2
     K.mat("dark")
@@ -877,8 +879,9 @@ RIM = (2.63, 2.98)  # lower and upper edge of the rim
 
 @part
 def truss_bay(K):
-    """Eighteen degrees of the truss: a pair of round struts with conical ends that rise from a black forked foot
-    welded over the hull's edge, and the piece of rim above it, a channel that is open inwards with slanting ribs."""
+    """Eighteen degrees of the truss: a pair of round struts with conical ends that rise from a black
+    forked foot welded over the hull's edge, and the piece of rim above it, a channel that is open inwards
+    with slanting ribs."""
     n = 22
     for s in (-1, 1):
         p, q = on(s * 1.1, 4.6, 0.05), on(s * 7.9, 4.45, RIM[0] + 0.02)
@@ -924,7 +927,7 @@ def truss_bay(K):
         rbox(K, q + V(0.0, 0, -0.012), (0.10, 0.10, 0.03), 0.004)
     # forked foot: back plate, raised ribs round a pocket, two tapering prongs down the hull
     K.mat("boBlack")
-    x0, x1 = R - 0.02, R + 0.085
+    x0 = R - 0.02
     back = [
         (-0.13, -0.33),
         (-0.145, -0.05),
@@ -1036,8 +1039,8 @@ def dome(a, t, off=0.0):
 
 @part
 def dome_gore(K):
-    """Eighteen degrees of the forward dome's outside: the seam between two gores, the ladder of short welds beside
-    its upper part, and four rows of spot welds along the edge."""
+    """Eighteen degrees of the forward dome's outside: the seam between two gores, the ladder of short
+    welds beside its upper part, and four rows of spot welds along the edge."""
     K.mat("boTint")
     ts = np.linspace(2, 79, 28)
     P = [dome(9, t, 0.0005) for t in ts]
@@ -1065,7 +1068,8 @@ def dome_gore(K):
 
 @part
 def edge_marks(K):
-    """Eighteen degrees of the two rows of double dashes on the topmost ring, 0.07 and 0.93 m below its edge."""
+    """Eighteen degrees of the two rows of double dashes on the topmost ring, 0.07 and 0.93 m below its
+    edge."""
     K.mat("boSpot")
     for z in (-0.07, -0.93):
         dashes(
@@ -1078,8 +1082,8 @@ def edge_marks(K):
 
 @part
 def skirt_edge(K):
-    """Eighteen degrees of the hull's lower edge (z = 0): a strip of short hinged clips, and in the middle the small
-    arch over a hold-down socket."""
+    """Eighteen degrees of the hull's lower edge (z = 0): a strip of short hinged clips, and in the middle
+    the small arch over a hold-down socket."""
     K.mat("boPipe")
     arc(K, [(R - 0.006, 0.055), (R + 0.007, 0.055), (R + 0.007, 0.0), (R - 0.006, -0.004)], -9, 9, 10)
     K.mat("steel")
@@ -1102,8 +1106,9 @@ def skirt_edge(K):
 
 @part
 def riser(K):
-    """One ring's length of the round pipe that runs up the hull from z = 0: pipe with weld collars, a half-round
-    clamp on two feet, and beside it a pressed bracket with two dark pockets that carries the cables."""
+    """One ring's length of the round pipe that runs up the hull from z = 0: pipe with weld collars, a
+    half-round clamp on two feet, and beside it a pressed bracket with two dark pockets that carries the
+    cables."""
     r, x, c = 0.085, R + 0.125, 1.0
     K.mat("boPipe")
     turn(K, [(0, r), (RING, r)], (x, 0, 0), Z, 20)
@@ -1147,8 +1152,8 @@ def riser(K):
 
 @part
 def riser_foot(K):
-    """Lower end of the riser at z = 0: a bolted coupling, then two pipes that part, each with a braided flexible
-    piece, and turn into the two thin ring pipes, which lie 1.00 and 1.26 m further down."""
+    """Lower end of the riser at z = 0: a bolted coupling, then two pipes that part, each with a braided
+    flexible piece, and turn into the two thin ring pipes, which lie 1.00 and 1.26 m further down."""
     x = R + 0.125
     K.mat("boPipe")
     turn(K, [(-0.16, 0.05), (-0.13, 0.09), (-0.05, 0.098), (0.0, 0.085)], (x, 0, 0), Z, 20)
@@ -1174,9 +1179,10 @@ def riser_foot(K):
 
 @part
 def qd_box(K, side=1):
-    """The hull's half of the quick disconnect: a six-sided steel box whose flat face, 4.86 m from the hull's axis,
-    holds one large coupling (its axis is the origin), two small ones below it and three latch pockets; a pipe leaves
-    the bottom to the side given. The box is from photos; what is inside the couplings is a guess."""
+    """The hull's half of the quick disconnect: a six-sided steel box whose flat face, 4.86 m from the
+    hull's axis, holds one large coupling (its axis is the origin), two small ones below it and three latch
+    pockets; a pipe leaves the bottom to the side given. The box is from photos; what is inside the
+    couplings is a guess."""
     x0, x1 = R - 0.08, 4.86
     back = [(-0.20, 0.68), (0.20, 0.68), (0.60, -0.18), (0.38, -0.72), (-0.38, -0.72), (-0.60, -0.18)]
     front = [(-0.13, 0.52), (0.13, 0.52), (0.50, -0.14), (0.36, -0.46), (-0.36, -0.46), (-0.50, -0.14)]
@@ -1273,8 +1279,8 @@ def slots(K, r, n, half, wide, off=0.0105):
 
 @part
 def toothed_port(K, hole=0.29):
-    """Large round port behind a closed dark cover: two rows of bolts, two rows of slot welds and, round them, a
-    doubler plate with a toothed edge that is welded along every tooth."""
+    """Large round port behind a closed dark cover: two rows of bolts, two rows of slot welds and, round
+    them, a doubler plate with a toothed edge that is welded along every tooth."""
     toothed(K, hole * 1.02, hole * 2.12, 36, [(hole * 1.42, 16, 0.04), (hole * 1.78, 22, 0.035)])
     K.mat("boTint")
     collar = [(-0.02, 1.22), (0.022, 1.22), (0.026, 1.20), (0.026, 0.98), (0.018, 0.97)]
@@ -1290,8 +1296,8 @@ def toothed_port(K, hole=0.29):
 
 @part
 def exhaust_stub(K, side=1):
-    """Short flaring pipe that leaves the hull below the stringers through a slotted plate and points down and to the
-    side given: crumpled foil round its bend, two seams, open dark end."""
+    """Short flaring pipe that leaves the hull below the stringers through a slotted plate and points down
+    and to the side given: crumpled foil round its bend, two seams, open dark end."""
     vent_port.draw(K, 0.14, 1)
     b, c = V(R + 0.17, 0, -0.03), V(R + 0.30, side * 0.16, -0.80)
     d = unit(c - b)
@@ -1333,8 +1339,8 @@ def slat(K, at, z0, z1, a, b):
 
 @part
 def riser_head(K):
-    """Upper end of a riser at z = 0: two more metres of pipe, a flanged joint, then an elbow into the hull through a
-    plate."""
+    """Upper end of a riser at z = 0: two more metres of pipe, a flanged joint, then an elbow into the hull
+    through a plate."""
     r, x = 0.085, R + 0.125
     K.mat("boPipe")
     bent(K, [(x, 0, 0), (x, 0, 1.9), (R - 0.05, 0, 1.9)], r, 0.12, 20, 7)
@@ -1358,8 +1364,8 @@ def riser_head(K):
 
 
 def toothed(K, r0, r1, teeth, rows):
-    """Doubler plate on the hull round a hole of radius r0: its edge, about r1 from the middle, is cut to teeth and
-    welded along every tooth. rows = (radius, how many, half length) of rings of slot welds."""
+    """Doubler plate on the hull round a hole of radius r0: its edge, about r1 from the middle, is cut to
+    teeth and welded along every tooth. rows = (radius, how many, half length) of rings of slot welds."""
     n = 2 * teeth
 
     def ring(radius, off):
@@ -1378,3 +1384,492 @@ def toothed(K, r0, r1, teeth, rows):
     ridge(K, [p - X * 0.003 for p in [*edge, *edge[:2]]], [X] * (n + 2), 0.018, 0.009)
     for r, k, half in rows:
         slots(K, r, k, half, 0.010)
+
+
+def plugs(K, spots, r, lift=0.003):
+    """Round plug welds on the hull at (azimuth, height)."""
+    K.mat("boSpot")
+    for a, z in spots:
+        t = [math.pi * i / 3 for i in range(6)]
+        v = [on(a + math.degrees(r * math.cos(q) / R), R + lift, z + r * math.sin(q)) for q in t]
+        K.add([*v, on(a, R + lift + 0.003, z)], [(i, (i + 1) % 6, 6) for i in range(6)])
+
+
+@part
+def skirt_bay(K):
+    """Eighteen degrees of the bare skirt, from its lower edge at z = 0 to the first ring seam 1.27 m up:
+    rows of large plug welds and columns of spot welds; the window in the middle."""
+    spots = [(-8.55 + 0.9 * i, z) for i in range(20) for z in (0.10, 0.50, 0.60)]
+    plugs(K, [(a, z) for a, z in spots if abs(a) > 1.9 or z > 0.55], 0.017)
+    plugs(K, [(-8.4 + 1.2 * i + 0.3 * s, z) for i in range(15) for s in (-1, 1) for z in (1.14, 1.20)], 0.013)
+    columns(K, 0.70, 1.08, -9, 9)
+    skirt_window.draw(K)
+
+
+@part
+def heavy_seam(K):
+    """What marks a ring seam (z = 0) with a frame behind it: a raised band and six rows of double spot
+    welds."""
+    K.mat("boTint")
+    turn(K, [(-0.022, R), (-0.012, R + 0.012), (0.012, R + 0.012), (0.022, R)], (0, 0, 0), Z, SIDES)
+    for z in (-0.30, -0.24, -0.12, 0.12, 0.24, 0.30):
+        plugs(K, [(3.6 * i + s * 0.33, z) for i in range(100) for s in (-1, 1)], 0.0095)
+
+
+@part
+def black_mat(K, h=1.42):
+    """Black mat on the lowest full ring between two chines, 4 m wide at its upper edge (z = 0)."""
+    n = 28
+
+    def row(z, half, r):
+        return [on(-half + 2 * half * i / n, r, z) for i in range(n + 1)]
+
+    rows = [row(0, 25.8, R), row(0, 26, R + 0.022), row(-h, 37, R + 0.022), row(-h, 37.2, R)]
+    K.mat("boMat").add([p for q in rows for p in q], loops(4, n + 1, False))
+    for s in (-1, 1):
+        a = [
+            on(s * q, r, z) for q, r, z in ((26, R, 0), (26, R + 0.022, 0), (37, R + 0.022, -h), (37, R, -h))
+        ]
+        K.add(a, [(0, 1, 2, 3)])
+    K.mat("boBlack")
+    for i in range(1, 4):  # joints
+        half = 26 + 11 * i / 4
+        out = [on(-half + 2 * half * k / n, 1) for k in range(n + 1)]
+        ridge(K, row(-h * i / 4, half, R + 0.0215), out, 0.02, 0.003)
+
+
+@part
+def slim_vessel(K, length=2.6):
+    """Slim gas bottle in two saddles on the hull, z = 0 at its lower end: conical ends, bands of white
+    foil, a valve and a tube at the bottom. After a sister booster; whether this one has it is a guess."""
+    r, x = 0.19, R + 0.24
+    ends = [(0.0, 0.03), (0.03, 0.05), (0.30, r)]
+    K.mat("boPipe")
+    turn(K, [*ends, *[(length - u, q) for u, q in ends[::-1]]], (x, 0, 0), Z, 28)
+
+    def band(z, half, t):
+        turn(K, [(-half, r + 0.001), (-half, r + t), (half, r + t), (half, r + 0.001)], (x, 0, z), Z, 28)
+
+    K.mat("label")
+    for i in range(6):
+        band(0.42 + (length - 0.84) * i / 5, 0.045, 0.004)
+    for z in (0.62, length - 0.62):
+        K.mat("steelD")
+        band(z, 0.03, 0.012)
+        rbox(K, (R + 0.04, 0, z), (0.10, 0.24, 0.10), 0.008)
+        pad(K, z, 0.40, 0.14)
+        K.mat("zinc")
+        for s in (-1, 1):
+            rbox(K, (x, s * (r + 0.022), z), (0.05, 0.03, 0.05), 0.003)
+            head(K, (x + 0.025, s * (r + 0.024), z), X, 0.02)
+    K.mat("tubing")
+    turn(K, [(0, 0.028), (0.03, 0.028), (0.035, 0.02), (0.10, 0.02)], (x, 0, 0), -Z, 6)
+    path = [(x, 0, -0.08), (x, 0, -0.18), (R + 0.03, 0.10, -0.24), (R + 0.03, 0.10, -0.60)]
+    bent(K, [*path, (R - 0.02, 0.10, -0.60)], 0.010, 0.05, 8, 4)
+    turn(K, [(-0.02, 0.024), (0.012, 0.024)], (R + 0.004, 0.10, -0.60), X, 10)
+
+
+@part
+def cover_box(K, w=0.5, h=0.7, d=0.17):
+    """Flat dark box on the hull with a screwed lid, cable glands and cables that run into the hull."""
+    K.mat("boBlack")
+    rbox(K, (R + d / 2 - 0.02, 0, 0), (d + 0.04, w, h), 0.02)
+    K.mat("steelD")
+    rbox(K, (R + d + 0.002, 0, 0), (0.014, w - 0.05, h - 0.05), 0.005)
+    face = R + d + 0.009
+    for s in (-1, 1):
+        K.mat("steelD")
+        bead(K, (face, s * w / 4, -h * 0.3), (face, s * w / 4, h * 0.3), X, 0.03, 0.006, 0.03)
+        K.mat("zinc")
+        y, z = s * (w / 2 - 0.045), h / 2 - 0.045
+        heads(K, (face, y, -z), (face, y, z), X, max(2, round(h / 0.12)), 0.016)
+        for z in (-h * 0.35, h * 0.35):
+            rbox(K, (R + 0.004, s * (w / 2 + 0.03), z), (0.016, 0.07, 0.06), 0.003)
+            head(K, (R + 0.012, s * (w / 2 + 0.04), z), X, 0.02)
+        x, y = R + d * 0.5, s * w * 0.22
+        turn(K, [(0, 0.022), (0.02, 0.022), (0.022, 0.016), (0.04, 0.016)], (x, y, -h / 2), -Z, 6)
+        K.mat("rubber")
+        path = [(x, y, -h / 2 - 0.03), (x, y, -h / 2 - 0.12), (R - 0.02, y, -h / 2 - 0.16)]
+        bent(K, path, 0.010, 0.05, 8, 5)
+
+
+@part
+def rim_box(K):
+    """Small camera housing on top of the rim: base plate, body with cooling ribs, hood over the lens,
+    cable. z = 0 is the rim's top; it looks along x. A guess: photos show two small boxes there."""
+    K.mat("steelD")
+    rbox(K, (0, 0, 0.008), (0.18, 0.26, 0.016), 0.003)
+    K.mat("boBlack")
+    rbox(K, (-0.01, 0, 0.085), (0.14, 0.20, 0.13), 0.012)
+    for i in range(6):
+        rbox(K, (-0.01, -0.08 + 0.032 * i, 0.152), (0.12, 0.006, 0.014), 0.002)
+    c = (0, 0, 0.085)
+    turn(K, [(0.05, 0.045), (0.088, 0.045), (0.09, 0.042), (0.09, 0.036), (0.066, 0.034)], c, X, 20)
+    K.mat("glass")
+    turn(K, [(0.066, 0.034), (0.070, 0.02), (0.072, 0.001)], c, X, 16)
+    K.mat("zinc")
+    for s in (-1, 1):
+        for x in (-0.07, 0.07):
+            head(K, (x, s * 0.115, 0.016), Z, 0.02)
+        for z in (0.04, 0.13):
+            head(K, (0.06, s * 0.085, z), X, 0.012)
+    K.mat("rubber")
+    bent(K, [(-0.08, 0.04, 0.05), (-0.13, 0.04, 0.05), (-0.13, 0.04, -0.12)], 0.010, 0.03, 8, 4)
+
+
+# ---- grid fins; x points along the fin, z = 0 is the middle of its depth
+
+HALF_FIN = [(4.62, 0.5), (5.85, 1.85), (7.87, 1.85), (8.5, 1.1)]  # half its outline: radius, side
+FIN = [(r, -s) for r, s in HALF_FIN] + HALF_FIN[::-1]
+PITCH = 0.45  # between parallel webs
+DEPTH, TOOTH = 0.38, 0.13  # depth of the webs, and what their points add below
+
+
+def fin_edges():
+    return zip(FIN, FIN[1:] + FIN[:1])
+
+
+def inside(p, d):
+    """Where the line from p along d enters and leaves the fin's outline: two distances, equal if it does
+    not."""
+    lo, hi = -99, 99
+    for a, b in fin_edges():
+        nx, ny = b[1] - a[1], a[0] - b[0]
+        den = nx * d[0] + ny * d[1]
+        num = nx * (a[0] - p[0]) + ny * (a[1] - p[1])
+        if abs(den) < 1e-9:
+            if num < 0:
+                return 0, 0
+        elif den > 0:
+            hi = min(hi, num / den)
+        else:
+            lo = max(lo, num / den)
+    return lo, hi
+
+
+def covered(p, clear):
+    """Is p inside the fin's outline, clear away from its edge?"""
+    for a, b in fin_edges():
+        nx, ny = b[1] - a[1], a[0] - b[0]
+        if (nx * (a[0] - p[0]) + ny * (a[1] - p[1])) / math.hypot(nx, ny) < clear:
+            return False
+    return True
+
+
+def web(K, p, q, cusps, thick, steps=6):
+    """Upright web from p to q (radius, side): chamfered straight top edge, worn bright, and a lower edge
+    ground sharp that runs in arches between points at the cusps (distances from p)."""
+    p, q = V(*p, 0), V(*q, 0)
+    length = np.linalg.norm(q - p)
+    d = (q - p) / length
+    n = V(-d[1], d[0], 0) * thick
+    cut = [0.0, *[c for c in cusps if 0.03 < c < length - 0.03], length]
+    stops = [
+        (a + (b - a) * i / steps, TOOTH * abs(2 * i / steps - 1) ** 1.7)
+        for a, b in zip(cut, cut[1:])
+        for i in range(steps)
+    ]
+    v = []
+    for u, drop in [*stops, (length, TOOTH)]:
+        c, hi, lo = p + d * u, DEPTH / 2, -DEPTH / 2 - drop
+        side = [(0.3, hi), (0.5, hi - 0.016), (0.5, lo + 0.03), (0.12, lo)]
+        v += [c + n * s + Z * z for s, z in [*side, *[(-s, z) for s, z in side[::-1]]]]
+    m = len(stops) + 1
+    K.mat("boFin").add(v, loops(m, 8) + caps(m, 8))
+    e = Z * (DEPTH / 2 + 0.0008)
+    n = n * 0.3
+    K.mat("boFinEdge").add([p + n + e, q + n + e, q - n + e, p - n + e], [(0, 1, 2, 3)])
+
+
+@part
+def grid_fin(K):
+    """Grid fin of the third kind: deep frame, lattice at 45 degrees whose lower edges are arches that meet
+    in points, welded nodes, root beam, and the arm that carries it on its shaft. The arm's shape is a
+    guess."""
+    for a, b in fin_edges():
+        length = math.hypot(b[0] - a[0], b[1] - a[1])
+        teeth = max(1, round(length / PITCH))
+        web(K, a, b, [length * i / teeth for i in range(1, teeth)], 0.09, 8)
+        K.mat("boFin").tube(V(*a, -DEPTH / 2 - TOOTH), V(*a, DEPTH / 2 - 0.004), 0.06, 12)
+    half = math.sqrt(0.5)
+    for d in ((half, half), (half, -half)):
+        for k in range(-8, 9):
+            p = (6.6 - d[1] * k * PITCH, d[0] * k * PITCH)
+            lo, hi = inside(p, d)
+            if hi - lo > 0.15:
+                ends = [(p[0] + d[0] * u, p[1] + d[1] * u) for u in (lo, hi)]
+                web(K, *ends, [m * PITCH - lo for m in range(-12, 13)], 0.032)
+    K.mat("boFin")
+    for i in range(-8, 9):  # weld nodes where webs cross
+        for j in range(-8, 9):
+            a, b = 6.6 * half + i * PITCH, 6.6 * half - j * PITCH
+            r, s = (a + b) * half, (a - b) * half
+            if covered((r, s), 0.12):
+                K.tube((r, s, -DEPTH / 2 - TOOTH + 0.012), (r, s, DEPTH / 2 - 0.014), 0.030, 8)
+    # root beam, its cover strips and bolts
+    rbox(K, (5.85, 0, 0), (0.16, 3.62, 0.40), 0.015)
+    for z in (-1, 1):
+        K.mat("boFin")
+        rbox(K, (5.85, 0, z * 0.205), (0.11, 3.3, 0.02), 0.005)
+        K.mat("steelD")
+        heads(K, (5.85, -1.6, z * 0.215), (5.85, 1.6, z * 0.215), Z * z, 25, 0.026)
+    # arm: two deep side plates, cover plates with openings, shaft and its bolted flange
+    K.mat("boFin")
+    for s in (-1, 1):
+        plan = ((4.80, 0.27), (5.80, 0.56), (5.80, 0.64), (4.80, 0.35))
+        K.hexa([(r, s * y, z) for z in (-0.19, 0.19) for r, y in plan])
+        for z in (-0.15, 0.15):
+            K.beam((4.86, s * 0.37, z), (5.76, s * 0.655, z), 0.04, 0.05)
+    for z in (-0.17, 0.15):
+        plan = ((4.82, -0.28), (5.80, -0.57), (5.80, 0.57), (4.82, 0.28))
+        K.hexa([(r, y, q) for q in (z, z + 0.02) for r, y in plan])
+    for z in (0.1705, -0.1705):
+        for r, a, b in ((5.10, 0.10, 0.16), (5.45, 0.12, 0.26)):
+            v = [(r + a * math.cos(t), b * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, 25)]
+            K.mat("black").add(v[:-1], [tuple(range(24))])
+            K.mat("boFinEdge")
+            bent(K, v, 0.010, 0.010, 6, 1)
+    K.mat("boFin")
+    shaft = [(4.40, 0.36), (4.70, 0.36), (4.72, 0.43), (4.80, 0.43), (4.82, 0.40), (4.86, 0.36), (4.90, 0.20)]
+    turn(K, shaft, (0, 0, 0), X, 36)
+    K.mat("steelD")
+    for i in range(18):
+        t = math.pi * i / 9
+        head(K, (4.72, 0.395 * math.cos(t), 0.395 * math.sin(t)), -X, 0.034)
+    K.mat("boFinEdge")
+    eye = [(-0.008, 0.045), (0.008, 0.045), (0.008, 0.02), (-0.008, 0.02), (-0.008, 0.045)]
+    for y in (-1.23, -1.17, 1.17, 1.23):  # lifting eyes on the root beam
+        turn(K, eye, (5.85, y, 0.245), Y, 16)
+
+
+@part
+def fin_hub(K):
+    """What the hull carries round a fin's shaft (the origin): darkened skin, doubler with a toothed edge
+    and slot welds, a deep collar with bolts, and a bracket above. How dark the skin is, is a guess: it
+    grows with use."""
+    n, rings = 48, 9
+    v, tone = [], []
+    for j in range(rings):
+        q = j / (rings - 1)
+        for i in range(n):
+            t = 2 * math.pi * i / n
+            r = 0.72 + (0.60 + 0.08 * math.sin(3 * t) + 0.22 * max(0, -math.sin(t))) * q
+            y, z = r * math.cos(t), r * math.sin(t)
+            v.append((math.sqrt(R * R - y * y) + 0.0018, y, z))
+            tone.append(min(1.0, 0.25 + 0.75 * q**0.8))
+    K.mat("boScorch").add(v, loops(rings, n), tone)
+    toothed(K, 0.70, 0.93, 60, [(0.80, 40, 0.028)])
+    o = (0, 0, 0)
+    K.mat("boBlack")
+    collar = [
+        (4.36, 0.75),
+        (4.52, 0.75),
+        (4.58, 0.70),
+        (4.58, 0.64),
+        (4.55, 0.62),
+        (4.44, 0.60),
+        (4.44, 0.30),
+    ]
+    turn(K, collar, o, X, 48)
+    K.mat("steelD")
+    turn(K, [(4.50, 0.46), (4.56, 0.46), (4.57, 0.44), (4.57, 0.37)], o, X, 40)
+    K.mat("zinc")
+    for m, r, x, w in ((32, 0.67, 4.58, 0.030), (16, 0.415, 4.57, 0.026)):
+        for i in range(m):
+            t = 2 * math.pi * (i + 0.5) / m
+            head(K, (x, r * math.cos(t), r * math.sin(t)), X, w)
+    K.mat("steel")  # bracket above the root
+    rbox(K, (4.66, 0, 0.30), (0.12, 1.10, 0.22), 0.012)
+    K.mat("steelD")
+    for s in (-1, 1):
+        rbox(K, (4.60, s * 0.50, 0.30), (0.26, 0.04, 0.28), 0.006)
+        K.beam((4.50, s * 0.36, 0.52), (4.66, s * 0.36, 0.41), 0.03, 0.06)
+    K.mat("zinc")
+    for s in (-1, 1):
+        heads(K, (4.72, s * 0.12, 0.30), (4.72, s * 0.44, 0.30), X, 4, 0.03)
+    # marks of the frames behind the skin, and short zigzags below
+    K.mat("boSpot")
+    spots = [
+        (s * (17.5 + 1.8 * i), z) for s in (-1, 1) for i in range(3) for z in np.arange(-0.85, 0.66, 0.11)
+    ]
+    dashes(K, spots, 0.05, 0.012, 0.004)
+    for i in range(7):
+        a = -10.5 + 3.5 * i
+        zig = ((-0.5, 0), (-0.35, 0.10), (0, 0.02), (0.35, 0.10), (0.5, 0))
+        ridge(K, [on(a + q, R + 0.002, -1.22 + z) for q, z in zig], [on(a, 1)] * 5, 0.014, 0.005)
+
+
+# ---- underside round the engines; z = 0 is the bulkhead's face, x points to an outer engine
+
+
+def tube_clip(K, p, r=0.018):
+    """Clip that holds a tube of radius r whose middle is at p to the bulkhead above it."""
+    p = V(*p)
+    K.mat("zinc")
+    rbox(K, (p[0], p[1], p[2] / 2 + 0.01), (0.028, 0.028, 0.02 - p[2]), 0.003)
+    rbox(K, p, (0.034, 0.034, 2 * r + 0.012), 0.004)
+    head(K, p - Z * (r + 0.006), -Z, 0.014)
+
+
+def bolted_cover(K, p, r, bolts):
+    """Round cover under the bulkhead: dark seal, flange with bolts, dished middle, two grips."""
+    p = V(*p)
+    K.mat("rust")
+    turn(K, [(0, r + 0.014), (0.006, r + 0.014), (0.006, 0.5 * r)], p, -Z, 32)
+    K.mat("steel")
+    prof = [(0.006, r), (0.016, r), (0.018, r - 0.004), (0.018, r * 0.80), (0.012, r * 0.76)]
+    turn(K, [*prof, (0.026, r * 0.40), (0.028, 0.001)], p, -Z, 32)
+    K.mat("zinc")
+    for i in range(bolts):
+        t = 2 * math.pi * i / bolts
+        head(K, p + V(r * 0.90 * math.cos(t), r * 0.90 * math.sin(t), -0.018), -Z, 0.018)
+    K.mat("tubing")
+    for s in (-1, 1):
+        y = s * r * 0.45
+        grip = [(-0.05, y, -0.01), (-0.05, y, -0.055), (0.05, y, -0.055), (0.05, y, -0.01)]
+        bent(K, [p + V(*q) for q in grip], 0.006, 0.015, 6, 3)
+
+
+def feed_flange(K, p, bolts=10):
+    """Flange where an engine's methane line enters the bulkhead."""
+    K.mat("boSheet")
+    turn(K, [(0, 0.155), (0.012, 0.155), (0.014, 0.115), (0.034, 0.11), (0.036, 0.080)], p, -Z, 28)
+    K.mat("zinc")
+    for i in range(bolts):
+        t = 2 * math.pi * i / bolts
+        head(K, p + V(0.134 * math.cos(t), 0.134 * math.sin(t), -0.013), -Z, 0.018)
+
+
+def joint(K, a, b, w=0.044):
+    """Flat strip over a joint between two panels, from a to b."""
+    s = unit(np.cross(Z, b - a)) * w / 2
+    K.hexa([q + e + Z * z for z in (-0.006, 0.004) for q, e in ((a, -s), (b, -s), (b, s), (a, s))])
+
+
+@part
+def bulkhead_bay(K):
+    """Eighteen degrees of the bulkhead's outer part: plate with panel joints, bolted round cover, flange
+    of an outer engine's methane line, rivets and slot holes, raised heat-shield panels, hold-down socket,
+    clipped tubes."""
+    K.mat("steelD")
+    arc(K, [(2.68, 0), (4.45, 0), (4.45, 0.02), (2.68, 0.02)], -9, 9, 8)
+    taken = [
+        (on(0, 3.08), 0.33),
+        (on(0, 3.79), 0.19),
+        (on(0, 4.34), 0.36),
+        (on(9, 4.2), 0.14),
+        (on(-9, 4.2), 0.14),
+    ]
+    bolted_cover(K, on(0, 3.08), 0.278, 20)
+    feed_flange(K, on(0, 3.79))
+    K.mat("boTint")
+    a, b = on(9, 2.72), on(9, 4.05)
+    joint(K, a, b)
+    arc(K, [(3.395, -0.005), (3.435, -0.005), (3.435, 0.002), (3.395, 0.002)], -9, 9, 8)
+    K.mat("zinc")
+    heads(K, a - Z * 0.006, b - Z * 0.006, -Z, 16, 0.013)
+    for s in (-1, 1):  # heat-shield panels between the engines
+        K.mat("boBlack")
+        plan = ((4.6, 3.55), (8.3, 3.50), (8.3, 3.98), (5.6, 4.0))
+        K.hexa([on(s * q, r, z) for z in (-0.014, 0.0) for q, r in plan])
+        K.mat("zinc")
+        for q, r in ((5.0, 3.59), (7.9, 3.54), (7.9, 3.94), (5.95, 3.96)):
+            head(K, on(s * q, r, -0.014), -Z, 0.018)
+    for k in range(10, 17):  # rivets on rings, and slot holes near the edge
+        r = 0.42 + 0.23 * k
+        n = max(1, round(2 * math.pi * r / 20 / 0.24))
+        for i in range(n):
+            c = on(-9 + 18 * (i + 0.5 * (k % 2)) / n + 0.01, r)
+            if any(np.linalg.norm(c - t) < clear for t, clear in taken):
+                continue
+            if r > 3.95:
+                K.mat("black")
+                rbox(K, c, (0.05, 0.022, 0.006), 0.001)
+            else:
+                K.mat("alu")
+                head(K, c, -Z, 0.036, 0.3)
+    p = on(9, 4.2)  # hold-down socket
+    K.mat("taupe").beam(p - Z * 0.035, p, 0.18, 0.18, up=on(9, 1))
+    K.mat("alu")
+    turn(K, [(0.035, 0.078), (0.05, 0.075), (0.05, 0.05), (0.036, 0.045), (0.036, 0.001)], p, -Z, 20)
+    K.mat("zinc")
+    for i in range(4):
+        q = math.radians(54 + 90 * i)
+        head(K, p + V(0.102 * math.cos(q), 0.102 * math.sin(q), -0.035), -Z, 0.018)
+    # tubes: one that weaves past the engines, a jumper from engine to engine, a cable
+    z = -0.05
+    K.mat("tubing")
+    path = [(-9, 3.42), (-5.85, 3.42), (-4.05, 3.58), (4.05, 3.58), (5.85, 3.42), (9, 3.42)]
+    bent(K, [on(q, r, z) for q, r in path], 0.018, 0.08, 8, 4)
+    path = [(2.6, 3.95), (6, 3.95), (7.5, 3.8), (10.5, 3.8), (12, 3.95), (15.4, 3.95)]
+    bent(K, [on(q, r, z - 0.012) for q, r in path], 0.014, 0.07, 8, 4)
+    for q in (2.6, 15.4):
+        turn(K, [(0, 0.024), (0.05, 0.024), (0.056, 0.016)], on(q, 3.95, z - 0.02), Z, 6)
+    K.mat("rubber")
+    bent(K, [on(-9 + 3 * i, 3.70 - 0.02 * (i % 2), z + 0.012) for i in range(7)], 0.009, 0.10, 6, 3)
+    for q, r in ((-7.4, 3.42), (-2.2, 3.58), (2.2, 3.58), (7.4, 3.42), (9, 3.8)):
+        tube_clip(K, on(q, r, z))
+
+
+@part
+def bulkhead_core(K):
+    """Middle of the bulkhead inside 2.7 m, dark: panel joints, wells and feed flanges of the 13 engines
+    that steer, round covers, rivets, and tubes that weave between the engines. x points to the middle fin."""
+    o = V(0, 0, 0)
+    K.mat("black")
+    turn(K, [(0, 2.69), (0, 0.02)], o, Z, 80)
+    engines = [(120 * i, 0.94) for i in range(3)] + [(18 + 36 * i, 2.57) for i in range(10)]
+    taken = [(o, 0.30)]
+    for a in (-126, -90, -18, 18, 90, 126):
+        bolted_cover(K, on(a, 1.53), 0.278, 16)
+        taken.append((on(a, 1.53), 0.33))
+    for a, r in engines:
+        p, pump = on(a, r), on(a, r - 0.55)
+        taken += [(p, 0.40), (pump, 0.19)]
+        K.mat("boTint")
+        turn(K, [(0, 0.375), (0.012, 0.375), (0.014, 0.33)], p, -Z, 32)
+        K.mat("zinc")
+        for i in range(18):
+            t = math.pi * i / 9
+            head(K, p + V(0.355 * math.cos(t), 0.355 * math.sin(t), -0.013), -Z, 0.018)
+        feed_flange(K, pump, 8)
+    K.mat("boBlack")
+    for a in range(0, 360, 36):
+        joint(K, on(a, 1.15), on(a, 2.68))
+    arc(K, [(2.04, -0.006), (2.08, -0.006), (2.08, 0.002), (2.04, 0.002)], 0, 360, 72)
+    K.mat("alu")
+    for k in range(10):
+        r = 0.42 + 0.23 * k
+        n = 20 * max(1, round(2 * math.pi * r / 20 / 0.24))
+        for i in range(n):
+            c = on(360 * (i + 0.5 * (k % 2)) / n, r)
+            if all(np.linalg.norm(c - t) > clear for t, clear in taken):
+                head(K, c, -Z, 0.034, 0.3)
+    K.mat("boSheet")  # hub in the middle
+    prof = [(0, 0.25), (0.045, 0.25), (0.05, 0.245), (0.05, 0.17), (0.09, 0.16), (0.10, 0.15), (0.10, 0.001)]
+    turn(K, prof, o, -Z, 36)
+    K.mat("zinc")
+    for i in range(12):
+        t = math.pi * i / 6
+        head(K, (0.21 * math.cos(t), 0.21 * math.sin(t), -0.05), -Z, 0.026)
+    turn(K, [(0.10, 0.05), (0.125, 0.05), (0.13, 0.04), (0.13, 0.001)], o, -Z, 6)
+    z = -0.05
+    path = []
+    for i in range(10):
+        weave = ((-0.45, 1.86), (0.45, 1.86), (0.65, 1.72), (1.35, 1.72))
+        path += [on(18 + 36 * i + 18 * u, r, z) for u, r in weave]
+    K.mat("tubing")
+    bent(K, [*path, path[0]], 0.018, 0.08, 8, 4)
+    for a in (36, 180, -36):
+        run = [(a, 0.3), (a, 1.5), (a + 4, 1.72), (a, 2.0), (a, 2.9), (a - 1.5, 3.3)]
+        K.mat("tubing")
+        bent(K, [on(q, r, z - 0.03) for q, r in run], 0.020, 0.08, 8, 4)
+        for r in (0.8, 2.2):
+            tube_clip(K, on(a, r, z - 0.03), 0.02)
+    for i in range(10):
+        a = 36 * i + 3
+        K.mat("boCopper")
+        path = [(a, 1.86, z), (a, 2.12, z), (a + 2.5, 2.2, z), (a + 2.5, 2.42, z), (a + 2.5, 2.42, 0.01)]
+        bent(K, [on(*p) for p in path], 0.010, 0.04, 6, 3)
+        tube_clip(K, on(18 + 36 * i, 1.86, z))
+        tube_clip(K, on(36 * i + 0.01, 1.72, z))
