@@ -1005,7 +1005,7 @@ def panel_wall(K, a, b, high=3.4, base=1.3):
 
 
 def walls(K):
-    K.mat("concL")
+    K.mat("wallP")
     for a, b in PANEL_WALLS:
         panel_wall(K, a, b)
     for a, b in BARRIERS:

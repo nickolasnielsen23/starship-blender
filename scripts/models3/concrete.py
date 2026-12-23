@@ -12,8 +12,8 @@ holes, lime runs, slab joints, tyre marks). Where a stain, crack or patch lies i
 import math
 
 FLAME = [(-46.0, 7.5, 13.0), (46.0, -7.5, 13.0)]  # x, y, reach of the scorched slab at the trench mouths
-FROTH = (-22.0, -24.0, 7.6, 14.2, -25.0)  # dried foam on the slab in the video: middle, half axes, heading
-SLAB, WALL = 1, 2
+FROTH = (-22.0, -24.0, 7.6, 14.2, -25.0)  # dried foam in the video: middle, half axes, heading
+SLAB, WALL, PLAIN, LOOSE = 1, 2, 3, 4
 
 
 def cast(kind, yaw=0.0, pitch=(6.9, 5.6), shift=(0.0, 0.0), foot=0.0, top=100.0, joints=1, holes=1):
@@ -22,6 +22,17 @@ def cast(kind, yaw=0.0, pitch=(6.9, 5.6), shift=(0.0, 0.0), foot=0.0, top=100.0,
     joints, holes: 0 where the model has real ones."""
     c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
     return [kind, joints + 2 * holes, c, s, *pitch, *shift, foot, top]
+
+
+def plain(runs=0.24, grit=1.0):
+    """Settings for small castings and dusty plates: strength of the rain runs and of the sand grain"""
+    return cast(PLAIN, pitch=(runs, grit))
+
+
+def loose(stone, depth, lumps=0.0, cracks=0.0):
+    """Settings for asphalt, sand and soil: size and height of the stones or grains, height of the uneven
+    ground at the scale of a foot, all in metres; cracks: 0..1"""
+    return cast(LOOSE, pitch=(stone, depth), shift=(lumps, cracks))
 
 
 class Val:
@@ -184,7 +195,8 @@ class Glsl(Ops):
 
     def noise(s, p, size):
         at = ", ".join(s.raw(a / k) for a, k in zip(p, size))
-        return GlslNoise(s, s.let(f"grain(vec3({at}), px / {min(size)})", "vec4").ref)
+        least = size[0] if isinstance(size[0], Val) else min(size)
+        return GlslNoise(s, s.let(f"grain(vec3({at}), px / {s.raw(least)})", "vec4").ref)
 
 
 class GlslNoise:
@@ -203,7 +215,7 @@ def slab(o, P, N, px, c):
     """Broomed slab: joints with chipped edges, pours of different tone, hairline cracks, water, oil and rust,
     tyre marks where vehicles turn, scorch at the flame trench."""
     x, y, z = P
-    _, _, cos, sin, pu, pv, ou, ov, _, _ = c
+    _, marks, cos, sin, pu, pv, ou, ov, _, _ = c
     up = o.smooth(0.6, 0.9, o.abs(N[2]))
     u, v = x * cos + y * sin - ou, y * cos - x * sin - ov
     big, mid = o.noise((u, v, z), (6.0,) * 3), o.noise((u, v, z), (0.8,) * 3)
@@ -211,7 +223,7 @@ def slab(o, P, N, px, c):
     pour, one = o.hash(o.floor(i / 3.0) + 5.0, j), o.hash(i + 31.0, j + 7.0)
     wide = o.noise((u, v, z), (19.0,) * 3)
     gain = 1.0 + 0.055 * (pour - 0.5) + 0.03 * (one - 0.5) + 0.05 * o.smooth(0.95, 0.96, one)
-    gain = gain * (1.0 + 0.07 * wide.a + 0.055 * big.a + 0.045 * mid.a + 0.03 * mid.c)
+    gain = gain * (1.0 + 0.10 * wide.a + 0.08 * big.a + 0.06 * mid.a + 0.035 * mid.c)
     clots = o.close(0.1, lambda: [k * (1.0 - o.smooth(0.03, 0.1, px)) for k in o.noise(P, (0.17,) * 3).abc])
     gain = gain * (1.0 + 0.035 * clots[0] + 0.025 * clots[1])
 
@@ -223,10 +235,10 @@ def slab(o, P, N, px, c):
     # joints: sawn across the lanes, wider along them, dirt beside both, edges broken here and there
     eu, ev = o.near(u, pu), o.near(v, pv)
     broken = o.smooth(0.25, 0.9, mid.b)
-    joint = o.max(
-        o.line(eu, 0.004 + 0.012 * broken, o.width(u)), o.line(ev, 0.007 + 0.03 * broken, o.width(v))
-    )
-    joint = joint * up * (0.55 + 0.45 * o.smooth(-0.5, 0.3, wide.c + 0.4 * mid.a))
+    sawn, poured = 0.004 + 0.012 * broken, 0.007 + 0.03 * broken
+    joint = o.max(o.line(eu, sawn, o.width(u)), o.line(ev, poured, o.width(v)))
+    clear = 0.55 + 0.45 * o.smooth(-0.5, 0.3, wide.c + 0.4 * mid.a)  # some are full of dust
+    joint = joint * clear * up * (marks - 2.0 * o.floor(marks / 2.0))
     dirt = 1.0 - o.smooth(0.0, 0.3, o.min(eu, ev) + 0.1 * mid.c)
     gain = gain * (1.0 - 0.5 * joint) * (1.0 - 0.07 * dirt * up)
 
@@ -245,8 +257,8 @@ def slab(o, P, N, px, c):
         pair = o.abs(o.abs(far - r + 0.25 * big.b) - 0.86)
         again = o.abs(o.abs(far - r * 0.8 + 0.5 * big.a) - 0.86)  # a second, fainter round
         track = o.max(1.0 - o.smooth(0.06, 0.17, pair), 0.6 - 0.6 * o.smooth(0.04, 0.2, again))
-        tyre = o.max(track * o.smooth(-0.35, 0.45, (wide.c, wide.a)[k] + 0.3 * big.c), tyre)
-    gain = gain * (1.0 - 0.19 * tyre * (0.8 + 0.3 * mid.a))
+        tyre = o.max(track * o.smooth(0.0, 0.7, (wide.c, wide.a)[k] + 0.45 * (big.c, big.b)[k]), tyre)
+    gain = gain * (1.0 - 0.17 * tyre * (0.7 + 0.4 * mid.a))
 
     drop = mid.dots + 0.12 * mid.c + 0.10 * clots[1] + 0.05 * clots[2]
     oil = (1.0 - o.smooth(0.0, 0.20, drop)) * o.smooth(0.30, 0.75, big.c + 0.3 * mid.b) * up
@@ -305,6 +317,11 @@ def wall(o, P, N, px, c):
     gain = 1.05 - 0.10 * pour + (0.07 * o.hash(k + 9.0, row + 4.0) - 0.035) * side
     gain = gain * (1.0 + 0.05 * big.a + 0.05 * mid.a + 0.035 * mid.c)
 
+    # skin left by the form boards: darker strips with sharp upright edges, ragged where they end
+    strip = o.hash(o.floor(2.0 * u / pu) + 51.0, row + 8.0)
+    skin = o.smooth(0.50, 0.62, 0.85 * strip + 0.24 * run.c + 0.14 * mid.a + 0.06 * streaks.b) * side
+    gain = gain * (1.04 - 0.19 * skin)
+
     # mottled dark stains and short, irregular rain runs, strongest under the top
     below = top - z
     damp = o.smooth(0.0, 0.9, 0.8 * big.b + 0.45 * mid.b)
@@ -339,7 +356,9 @@ def wall(o, P, N, px, c):
     gain = (
         gain * (1.0 - hole * (0.72 - 0.60 * plug)) * (1.0 + ring * (0.16 * plug - 0.12)) * (1.0 - 0.15 * tail)
     )
-    gain = gain * (1.0 + 0.16 * smear)
+    soaked = 1.0 - o.smooth(0.05, 0.19, o.length(du, 0.6 * dv + 0.03) + 0.05 * mid.b + 0.03 * streaks.a)
+    soaked = soaked * (1.0 - plug) * holes * side
+    gain = gain * (1.0 + 0.16 * smear) * (1.0 - 0.20 * soaked)
 
     # thin white lime runs that start at the top
     lane = o.floor(u / 0.55)
@@ -371,11 +390,62 @@ def wall(o, P, N, px, c):
     shade, height = o.close(0.012, fine)
     gain = gain * (1.0 + shade)
     out = tint([gain] * 3, damp * 0.6, (1.0, 0.985, 0.95))
+    out = tint(out, skin * 0.8, (1.0, 0.985, 0.94))
     out = tint(out, pour * 0.7, (1.0, 0.97, 0.90))
     out = tint(out, low * 0.5, (1.0, 0.96, 0.90))
     out = tint(out, lime, (1.5, 1.52, 1.55))
     out = tint(out, tail * plug, (1.0, 0.92, 0.82))
     return *out, 0.0 - 0.06 * lime, height - 0.004 * joint - hole * (0.012 - 0.011 * plug)
+
+
+def cover(o, P, N, px, c):
+    """Small castings, dusty or grit-coated plates: blotches, rain runs and grain, nothing drawn on them."""
+    x, y, z = P
+    runs, grit = c[4], c[5]
+    side = 1.0 - o.smooth(0.5, 0.8, o.abs(N[2]))
+    big, run = o.noise(P, (2.6,) * 3), o.noise((x, y, z), (0.28, 0.28, 3.2))
+    gain = 1.0 + 0.07 * big.a + 0.05 * run.c
+    gain = gain * (1.0 - 0.10 * o.smooth(0.1, 0.9, 0.8 * big.b + 0.4 * run.b))
+    rain, pale = o.smooth(0.1, 0.9, run.a + 0.35 * big.c), o.smooth(0.2, 0.95, run.b - 0.2 * big.c)
+    gain = gain * (1.0 - side * runs * rain) * (1.0 + 0.45 * side * runs * pale)
+
+    def fine():
+        fade = 1.0 - o.smooth(0.003, 0.012, px)
+        small, sand = o.noise(P, (0.028,) * 3), o.noise(P, (0.0065,) * 3)
+        pore = (1.0 - o.smooth(0.06, 0.18, small.dots)) * o.smooth(0.1, 0.8, small.a + 0.5 * big.c)
+        shade = 0.05 * small.b + 0.04 * sand.a - 0.22 * pore * grit
+        return shade * fade, (0.00018 * sand.a - 0.0009 * pore) * fade * grit
+
+    shade, height = o.close(0.012, fine)
+    gain = gain * (1.0 + shade)
+    return gain, gain, gain, 0.05 * big.a, height
+
+
+def ground(o, P, N, px, c):
+    """Asphalt, sand, soil from close by: stones or grains, footprints and dust, cracks. Nothing from afar."""
+    stone, depth, lumps, cracks = c[4:8]
+
+    def middle():
+        fade = 1.0 - o.smooth(0.05, 0.15, px)
+        big, mid = o.noise(P, (2.2,) * 3), o.noise(P, (0.31,) * 3)
+        split = o.line(o.abs(big.a + 0.15 * mid.a) * 1.1, 0.0035, px) * o.smooth(0.0, 0.5, big.b) * cracks
+        shade = 0.06 * big.c + 0.07 * mid.a + 0.04 * mid.b - 0.45 * split
+        return shade * fade, (lumps * (mid.a + 0.5 * mid.b) - 0.004 * split) * fade
+
+    def fine():
+        size = px / stone
+        fade = 1.0 - o.smooth(0.2, 0.7, size)
+        dot = o.noise(P, (stone,) * 3)
+        top = 1.0 - o.smooth(0.12, 0.5, dot.dots)
+        return (0.20 * (top - 0.45) + 0.16 * dot.a * top) * fade, depth * (top + 0.4 * dot.b) * fade
+
+    shade, height = o.close(0.15, middle)
+    shade2, height2 = o.close(0.02, fine)
+    gain = (1.0 + shade) * (1.0 + shade2)
+    return gain, gain, gain, 0.0 * shade, height + height2
+
+
+KINDS = {SLAB: slab, WALL: wall, PLAIN: cover, LOOSE: ground}
 
 
 def nodes(node, math_, position, normal, settings):
@@ -384,7 +454,7 @@ def nodes(node, math_, position, normal, settings):
     o = Nodes(node, math_, None)
     o.px = Val(o, px)
     P, N = ([Val(o, a) for a in node("SeparateXYZ", v).node.outputs] for v in (position, normal))
-    return [o.raw(v) for v in {SLAB: slab, WALL: wall}[settings[0]](o, P, N, o.px, settings)]
+    return [o.raw(v) for v in KINDS[settings[0]](o, P, N, o.px, settings)]
 
 
 HEAD = """void {}(vec3 P, vec3 N, float px, vec2 m, vec4 a, vec4 b,
@@ -394,7 +464,7 @@ HEAD = """void {}(vec3 P, vec3 N, float px, vec2 m, vec4 a, vec4 b,
 def glsl():
     """The same formulas as GLSL functions; index.html has grain(), the noise they use"""
     out = []
-    for f in (slab, wall):
+    for f in KINDS.values():
         o = Glsl()
         P, N = ([Val(o, f"{v}.{a}") for a in "xyz"] for v in "PN")
         c = [Val(o, f"{v}.{a}") for v, a in zip("mmaaaabbbb", "xyxyzwxyzw")]

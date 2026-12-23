@@ -49,6 +49,8 @@ COL = {
     "wallF": (0.70, 0.69, 0.66),  # cast walls: the pump farm's blast wall, the storm basin, the kerb of Pad 2
     "wallB": (0.74, 0.72, 0.68),
     "kerbC": (0.76, 0.74, 0.70),
+    "wallP": (0.77, 0.75, 0.70),  # precast wall panels
+    "wallK": (0.20, 0.20, 0.205),  # the same under a thin, worn coat of dark paint
     "soil": (0.54, 0.41, 0.31),
     "grass": (0.30, 0.33, 0.19),
     "sea": (0.055, 0.23, 0.40),
