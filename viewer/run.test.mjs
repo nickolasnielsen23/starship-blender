@@ -323,6 +323,10 @@ test("puts you back when you are in a hole with no way out, and only then", () =
   const keys = t => ({ ahead: 1, jump: Math.floor(t) % 2 === 1 }), yaw = t => Math.floor(t / 0.5) * 2.4;
   const out = play([floor(), ...hole], { seconds: 6, keys, yaw });
   assert.ok(Math.hypot(out.feet.x, out.feet.z) > 1.4, `still at ${out.feet.toArray()}`);
+  const step = play([floor(), ...hole.map(m => box(...m.position.toArray().map(v => v * 1.4), m.geometry.parameters.width * 1.4, 5.6, m.geometry.parameters.depth * 1.4)), box(-1, 0.65, 0, 0.8, 1.3, 2.6)], {
+    seconds: 25, keys: t => ({ ahead: 1, jump: t % 0.5 < 0.25 }), yaw: t => Math.floor(t / 0.5) * 2.4,
+  });
+  assert.ok(Math.hypot(step.feet.x, step.feet.z) > 1.9, `still at ${step.feet.toArray()}, going up and down a step in the hole`);
   const wall = play([floor(), box(0, 2, -3, 30, 4, 0.2)], { seconds: 12, keys: () => ({ ahead: 1 }) });
   assert.ok(Math.abs(wall.feet.z + 2.65) < 0.02 && Math.abs(wall.feet.x) < 0.01, `leaning on a wall ended at ${wall.feet.toArray()}`);
 });
