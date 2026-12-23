@@ -52,7 +52,7 @@ if mb > 60:
     raise SystemExit(f"the model is {mb:.0f} MB; keep it under 60 MB so the viewer loads quickly")
 shutil.rmtree("_site", ignore_errors=True)
 os.makedirs("_site")
-for f in ("index.html", "batch.js", "fly.js", "walk.js", "run.js", "w3.json", *PARTS):
+for f in ("index.html", "batch.js", "fly.js", "walk.js", "run.js", "solid.js", "w3.json", *PARTS):
     shutil.copy("viewer/" + f, "_site/")
 T = "node_modules/three/"
 shutil.copytree("viewer/" + T + "build", "_site/" + T + "build")
