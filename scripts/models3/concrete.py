@@ -94,6 +94,10 @@ class Ops:
         h = s.max(half, px * 0.6)
         return (1.0 - s.smooth(0.0, 1.0, (d - h) / px + 0.5)) * (half / h)
 
+    def deep(s, half, px):
+        """How much of a groove's depth to show: none before several pixels fit into it, or it looks dashed"""
+        return 1.0 - s.smooth(0.3 * half, half, px)
+
     def near(s, x, pitch):
         """Distance to the closest of evenly spaced lines, in metres"""
         return s.abs(s.fract(x / pitch + 0.5) - 0.5) * pitch
@@ -242,6 +246,16 @@ def slab(o, P, N, px, c):
     dirt = 1.0 - o.smooth(0.0, 0.3, o.min(eu, ev) + 0.1 * mid.c)
     gain = gain * (1.0 - 0.5 * joint) * (1.0 - 0.07 * dirt * up)
 
+    # one slab in seven has a piece cut out and cast again
+    cut = o.hash(i + 13.0, j + 3.0)
+    a, b = 0.5 + 1.1 * o.fract(cut * 71.0), 0.4 + 1.4 * o.fract(cut * 113.0)
+    p = o.abs((o.fract(u / pu) - 0.3 - 0.4 * o.fract(cut * 31.0)) * pu) - a
+    q = o.abs((o.fract(v / pv) - 0.3 - 0.4 * o.fract(cut * 47.0)) * pv) - b
+    edge, again = o.max(p, q), o.smooth(0.855, 0.86, cut) * up
+    seam = o.line(o.abs(edge), 0.005, px) * again
+    again = again * (1.0 - o.smooth(-0.01, 0.01, edge))
+    gain = gain * (1.0 + again * (0.26 * o.fract(cut * 211.0) - 0.17)) * (1.0 - 0.45 * seam)
+
     # one slab in four has a crack from side to side
     off = (o.fract(u / pu) - 0.5) * pu + (o.fract(one * 57.0) - 0.5) * 3.0 + 0.16 * mid.b + 0.5 * big.c
     crack = o.line(o.abs(off), 0.0012, px) * o.smooth(0.74, 0.75, one) * up
@@ -295,7 +309,8 @@ def slab(o, P, N, px, c):
     out = tint([gain] * 3, burnt * 0.5, (0.62, 0.50, 0.42))
     out = tint(out, rust * 0.55, (0.95, 0.68, 0.46))
     out = tint(out, froth, (1.12, 1.24, 1.36))
-    return *out, rough, height - 0.006 * joint - 0.001 * crack
+    groove = 0.002 * joint * o.deep(0.006, o.max(o.width(u), o.width(v)))
+    return *out, rough, height - groove - 0.001 * crack * o.deep(0.003, px)
 
 
 def wall(o, P, N, px, c):
@@ -329,6 +344,13 @@ def wall(o, P, N, px, c):
     rain = o.smooth(0.1, 0.9, 0.75 * run.a + 0.4 * streaks.a + 0.3 * mid.b) * under
     pale = o.smooth(0.1, 0.9, 0.65 * run.b + 0.5 * streaks.b) * under
     gain = gain * (1.0 - 0.17 * damp) * (1.0 + side * (0.05 * streaks.c - 0.26 * rain + 0.15 * pale))
+
+    # here and there a form was rubbed over with fresh mortar, up to about the height of a man
+    mend = o.hash(k + 61.0, 23.0)
+    reach = foot + 1.3 + 2.2 * o.fract(mend * 83.0) + 0.05 * mid.a
+    mend = o.smooth(0.90, 0.905, mend) * (1.0 - o.smooth(-0.03, 0.03, z - reach)) * side
+    mend = mend * (1.0 - o.smooth(0.42, 0.45, o.abs(o.fract(u / pu) - 0.5) + 0.02 * streaks.a))
+    gain = gain * (1.0 - 0.13 * mend)
 
     # joints between the forms: a dark line with a pale lip
     wu, wv = o.width(u), o.width(v)
@@ -395,7 +417,8 @@ def wall(o, P, N, px, c):
     out = tint(out, low * 0.5, (1.0, 0.96, 0.90))
     out = tint(out, lime, (1.5, 1.52, 1.55))
     out = tint(out, tail * plug, (1.0, 0.92, 0.82))
-    return *out, 0.0 - 0.06 * lime, height - 0.004 * joint - hole * (0.012 - 0.011 * plug)
+    groove = 0.0013 * joint * o.deep(0.0045, o.max(wu, wv)) + hole * (0.012 - 0.011 * plug) * o.deep(0.017, px)
+    return *out, 0.0 - 0.06 * lime, height - groove
 
 
 def cover(o, P, N, px, c):

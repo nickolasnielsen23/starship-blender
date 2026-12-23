@@ -261,7 +261,7 @@ def build():
         d = unit(b - a)
         out = V(d[1], -d[0], 0)  # the pad's corners run anticlockwise
         for s in np.arange(0.5, np.linalg.norm(b - a) - 0.3, 0.98):  # rods left in the outer face
-            p = a + d * s + out * 0.29 - up * 0.3
+            p = a + d * s + out * 0.29 - up * 0.13
             K.mat("steelD").tube(p, p + out * 0.04, 0.028, 6)
             K.mat("rust").tube(p, p + out * 0.2, 0.011, 6)
     # ramp through the kerb, between the walls of the storm basin (apron.py) and down under its water

@@ -458,7 +458,7 @@ const WEATHER = `
   if (uOn > 0.5 && kind > 0.5) {
     vec3 up = inverseTransformDirection(normalize(vNormal), viewMatrix), gain; float rough;
     up = vec3(up.x, -up.z, up.y);
-    float px = max(max(length(dFdx(vWp)), length(dFdy(vWp))), 1e-5);
+    float qx = length(dFdx(vWp)), qy = length(dFdy(vWp)), px = max(max(sqrt(qx * qy), 0.4 * max(qx, qy)), 1e-5);
     vec2 m = vec2(kind, vS3.w); vec4 a = texelFetch(uTable, ivec2(4, row), 0), b = texelFetch(uTable, ivec2(5, row), 0);
     if (kind < 1.5) slab(vWp, up, px, m, a, b, gain, rough, bumpH);
     else if (kind < 2.5) wall(vWp, up, px, m, a, b, gain, rough, bumpH);
