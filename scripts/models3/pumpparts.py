@@ -2647,9 +2647,9 @@ def head_set(K, axis=5.4, m="tubing"):
 
 @part
 def tank_end(K, low=1.0, lower=4.98, reach=2.9, r=0.14):
-    """Bare line from a thick pipe on the rack (reach away) down to the header in the frame under a storage tank's head, and a vent post.
-    Origin on the slab under the tank's middle line, y = 0 at the line's upright part; low = axis of the
-    header it ends in."""
+    """Bare line from a thick pipe on the rack (reach away) down to the header in the frame under a
+    storage tank's head, and a vent post. Origin on the slab under the tank's middle line, y = 0 at the
+    line's upright part; low = axis of the header it ends in."""
     off = -0.85
     K.mat("weathered")
     piped(K, [(off, reach, lower), (off, 0, lower), (off, 0, low + 0.1)], r, 0.32, 20, 8)

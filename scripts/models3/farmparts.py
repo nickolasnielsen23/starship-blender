@@ -1207,18 +1207,20 @@ def feed_lines(K):
         K.beam((u, a[1] - 0.05, 0.10), (u, a[1] - 0.53, 0.10), 0.04)
         for v in (-0.05, -0.53):
             rbox(K, (u, a[1] + v, 0.008), (0.14, 0.14, 0.016), 0.002)
-    for j, u in enumerate((-0.6, -0.44, 0.0, 0.16, 0.55)):  # supply tubes
+    # supply tubes; three end on the lines of the skid below them, two are capped
+    for j, (u, foot) in enumerate(((-0.61, 0.98), (-0.4, 0.98), (-0.08, 0.72), (0.16, None), (0.55, None))):
         r = 0.022 + 0.012 * (j % 2)
-        path = [(u, 1.05, 3.45), (u, 0.75, 3.1), (u, 0.7, 2.4), (u, -0.28, 2.2), (u, -0.28, 1.28)]
+        path = [(u, 1.05, 3.45), (u, 0.75, 3.1), (u, 0.7, 2.4), (u, -0.28, 2.2), (u, -0.28, foot or 0.55)]
         K.mat("bareF")
-        bent(K, [*path, (u, -0.62, 0.55)], r, 0.10, 12)
+        bent(K, path if foot else [*path, (u, -0.62, 0.55)], r, 0.10, 12)
         for v, z in ((0.7, 2.66), (-0.28, 1.72)):
             inset(K, joint, (u, v, z), Z, k=r / 0.05)
         if j % 2 == 0:
             inset(K, parts.lever_valve, (u, -0.28, 1.35), Z, Y, k=r / 0.02)
         else:
             inset(K, needle_valve, (u, -0.28, 1.35), Z, Y, k=1.13)
-        inset(K, cap_joint, (u, -0.64, 0.55), -Y, k=r / 0.05)
+        if foot is None:
+            inset(K, cap_joint, (u, -0.64, 0.55), -Y, k=r / 0.05)
         K.mat("zinc")
         for z in (0.80, 2.02):
             turn(K, [(-0.014, r + 0.005), (0.014, r + 0.005)], (u, -0.28, z), Z, 12)
