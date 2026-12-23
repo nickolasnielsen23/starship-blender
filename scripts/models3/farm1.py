@@ -59,10 +59,11 @@ def hose(K, pts, r):
         parts.turn(K, [(-0.05, r), (-0.05, r * 1.18), (0.12, r * 1.18), (0.14, r)], a, d, 20)
 
 
-def valve_frame(K, a0, a1, b0, b1, h, rng):
+def valve_frame(K, a0, a1, b0, b1, h, rng, avoid=()):
     """Open frame with groups of valves: the outline is measured. What stands in it follows close views of
     such a group: loops with two small drives, big valves with a red or orange drive, bare standpipes,
-    cabinets, and two headers on top. Which of them stands where is a guess."""
+    cabinets, and two headers on top. Which of them stands where is a guess. avoid = points where other
+    pipes come down."""
     deep = 2.0
     pumpparts.pod_frame(K, (a0, b0, SLAB), a=round(a1 - a0, 2), b=round(b1 - b0, 2), h=round(h - SLAB, 2))
     rows = max(1, int((b1 - b0 - 0.1) / deep))
@@ -74,6 +75,9 @@ def valve_frame(K, a0, a1, b0, b1, h, rng):
         x, i = a0 + 0.5, first + 3 * j
         ends = []
         while x < a1 - 0.45:
+            if any(abs(p - x) < 0.72 and y - 2.1 < q < y + 0.25 for p, q in avoid):
+                x += 0.2
+                continue
             kind = order[i % len(order)]
             i += 1
             if kind in ("drum", "can"):
@@ -89,12 +93,12 @@ def valve_frame(K, a0, a1, b0, b1, h, rng):
                 x += 0.8
             else:
                 pumpparts.standpipe(
-                    K, (x, y - 0.75, SLAB), (-1, 0, 0), h=round(top - SLAB, 2), r=0.15, out=0.1
+                    K, (x, y - 1.05, SLAB), (-1, 0, 0), h=round(top - SLAB, 2), r=0.15, out=0.1
                 )
-                pumpparts.cabinet(K, (x + 0.35, y - 1.45, SLAB), (-1, 0, 0), k=0.9)
+                pumpparts.cabinet(K, (x + 0.35, y - 1.7, SLAB), (-1, 0, 0), k=0.9)
                 x += 0.9
         # header over the bends of the big valves, and a thinner one in front of it
-        for dy, r in ((1.6, 0.11), (0.75, 0.1)):
+        for dy, r in ((1.6, 0.11), (1.05, 0.1)):
             K.mat("weathered").tube((a0 - 0.25, y - dy, top), (a1 + 0.25, y - dy, top), r, 22)
             for x, s in ((a0 - 0.25, -1), (a1 + 0.25, 1)):
                 blind(K, (x, y - dy, top), (s, 0, 0), r)
@@ -536,7 +540,7 @@ def risers(K):
     parts.rbox(K, (288.46, 33.6, 1.5), (0.13, 0.2, 0.26), 0.008)  # box on the post of the station
     # valve frames: either side of the risers, east of the low rack and west of it
     rng = np.random.default_rng(41)
-    valve_frame(K, 277.9, 282.0, 32.9, 38.6, 2.1, rng)
+    valve_frame(K, 277.9, 282.0, 32.9, 38.6, 2.1, rng, ((280.5, 35.1), (281.4, 32.6), (279.6, 33.7)))
     valve_frame(K, 278.2, 283.2, 26.0, 29.4, 1.9, rng)
     valve_frame(K, 258.2, 261.2, 31.6, 38.4, 1.9, rng)
     valve_frame(K, 247.7, 250.6, 36.0, 39.8, 2.0, rng)
