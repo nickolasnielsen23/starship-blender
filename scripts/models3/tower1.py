@@ -108,7 +108,7 @@ def cladding(K):
 
 
 def concrete_base(K):
-    K.mat("pad").box((-15, -9, 0), (10.5, 15.5, 0.12))
+    K.mat("padN").box((-15, -9, 0), (10.5, 15.5, 0.12))
     e = 0.4
     x0, x1, y0, y1 = -W - e, W + e, -e, D + e
     K.mat("conc")

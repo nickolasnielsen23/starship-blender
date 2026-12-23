@@ -2649,7 +2649,7 @@ def lane(K, us, vs):
     ]
     n = len(us)
     quads = [(i, i + 1, i + n + 1, i + n) for i in range(len(points) - n) if i % n < n - 1]
-    K.mat("pad").add(points, quads)
+    K.mat("padF").add(points, quads)
 
 
 def precast_wall(K, p, q, h):
@@ -2739,7 +2739,7 @@ def east_yard(K):
     K.mat("steelD").rail([(161.2, 18.15, 0), (185.1, 18.15, 0)], 1.1, 0.025, 2.4)
     K.frame((*SOUTH, 0), YAW)
     # raised slab; farm1.py builds the walls along its edge from (185.2, 18.4) north and east
-    K.mat("pad").prism(
+    K.mat("padF").prism(
         [(151.5, -23), (161.2, -23), (161.2, -5.5), (249.5, -5.5), (249.5, 2), (289, 2)]
         + [(289, 43.1), (185.2, 42.2), (185.2, 18.4), (161, 18.4), (161, 36.6), (151.5, 36.6)],
         -1.5,
@@ -2786,11 +2786,10 @@ def tube_skid(K, x0, x1, y):
 def build():
     K = Kit("GRP_rackfield")
     np.random.default_rng(11)
-    up = V(0, 0, 1)
     g = [(101.5, 107.5), (166, 121), (158, 180), (94, 167)]
     o = [(96, 101), (171, 115), (163, 186), (88, 173)]
     K.frame(*PLAN)
-    K.mat("pad").add(
+    K.mat("padF").add(
         [(*p, 1.3) for p in g] + [(*p, -0.03) for p in o],
         [(0, 1, 2, 3)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)],
     )
@@ -2812,7 +2811,7 @@ def build():
     east_yard(K)
     # the raised slab goes on from the pumps under the storage tanks and out to the road wall in the west;
     # farm1.py builds the walls that hold it back along the lay-by
-    K.mat("pad").box((50, -24.5, -1.5), (151.5, 36.6, FLOOR - 0.005))
+    K.mat("padF").box((50, -24.5, -1.5), (151.5, 36.6, FLOOR - 0.005))
     K.box((50, 36.5, -1.5), (150, 45.1, FLOOR - 0.005))
     K.box((98.8, 45, -1.5), (112, 46.2, FLOOR - 0.005))
     K.box((10.7, 45, -1.5), (98.9, 61.8, FLOOR - 0.005))
@@ -2822,28 +2821,9 @@ def build():
     # blast wall, west return leg
     # straight on along the storage tanks: NOAA aerial and the 907 s overview
     W = [(110, 101.8), (111.6, 98.2), (114.2, 97.8), (142, 103.55), (262.5, 133.3)]
-    K.mat("conc")
+    K.mat("wallF")
     for a, b in zip(W, W[1:]):
-        a, b = V(*a, 0), V(*b, 0)
-        L = np.linalg.norm(b - a)
-        d = unit(b - a)
-        o = V(d[1], -d[0], 0)
-        K.beam(a + up * 4.15, b + up * 4.15, 0.7, 8.3)
-        K.mat("concL").panels(
-            [
-                a + o * 0.36 + up * 0.1,
-                b + o * 0.36 + up * 0.1,
-                b + o * 0.36 + up * 8.32,
-                a + o * 0.36 + up * 8.32,
-            ],
-            1,
-            max(1, round(L / 3)),
-            0.1,
-            0.035,
-            0.03,
-            3,
-        )
-        K.mat("conc")
+        K.wall((*a, 8.3), (*b, 8.3), 0.74, 8.3)
     K.frame((*SOUTH, 0), YAW)
     twin_tanks(K)
     tank_lines(K)

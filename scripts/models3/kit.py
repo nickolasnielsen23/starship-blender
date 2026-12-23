@@ -40,6 +40,15 @@ COL = {
     "grey": (0.60, 0.61, 0.62),
     "roof": (0.34, 0.37, 0.40),
     "pad": (0.78, 0.75, 0.71),
+    "padF": (
+        0.78,
+        0.75,
+        0.71,
+    ),  # the same slab at the pump farm and at Pad 1, where the joints run another way
+    "padN": (0.78, 0.75, 0.71),
+    "wallF": (0.70, 0.69, 0.66),  # cast walls: the pump farm's blast wall, the storm basin, the kerb of Pad 2
+    "wallB": (0.74, 0.72, 0.68),
+    "kerbC": (0.76, 0.74, 0.70),
     "soil": (0.54, 0.41, 0.31),
     "grass": (0.30, 0.33, 0.19),
     "sea": (0.055, 0.23, 0.40),
@@ -137,6 +146,22 @@ class Kit:
         a = a * w / 2
         b = b * h / 2
         s.hexa([p - a - b, p + a - b, p + a + b, p - a + b, q - a - b, q + a - b, q + a + b, q - a + b])
+
+    def wall(s, p, q, w, h, edge=0.025):
+        """Cast wall with bevelled top edges. p, q: middle of its top at both ends; w, h: thickness, height"""
+        p, q = V(*p), V(*q)
+        d = unit(q - p)
+        a, up = unit(V(-d[1], d[0], 0)) * w / 2, V(0, 0, 1)
+        k = 1 - 2 * edge / w
+        ends = [
+            [c - a - up * h, c + a - up * h, c + a - up * edge, c + a * k, c - a * k, c - a - up * edge]
+            for c in (p, q)
+        ]
+        s.add(
+            ends[0] + ends[1],
+            [(5, 4, 3, 2, 1, 0), (6, 7, 8, 9, 10, 11)]
+            + [(i, (i + 1) % 6, (i + 1) % 6 + 6, i + 6) for i in range(6)],
+        )
 
     def ibeam(s, p, q, w=0.4, h=0.6):
         p, q = V(*p), V(*q)
