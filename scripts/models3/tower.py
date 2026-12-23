@@ -13,6 +13,8 @@ RGV Aerial (25 Nov and 16 Dec 2026). Height of the carriage: its shadow on the f
 
 import numpy as np
 
+import armparts
+import parts
 import tower_inside
 from kit import COL, Kit, V, unit
 
@@ -794,17 +796,11 @@ def arm_walks(K):
 
 
 def valve(K, p, d, r):
-    """Valve in a pipe along d: body between two bolted flanges, neck, actuator on top"""
-    p, d, up = V(*p), unit(V(*d)), V(0, 0, 1)
-    K.mat("steel").lathe(
-        p - d * r * 2.2, p + d * r * 2.2, [(0, r), (0.25, r * 1.35), (0.75, r * 1.35), (1, r)], 16
-    )
-    for s in (-1, 1):
-        c = p + d * s * r * 2.2
-        K.tube(c - d * 0.03, c + d * 0.03, r * 1.55, 18)
-        K.bolts(c, d, r * 1.33, 10, 0.045, 0.05)
-    K.tube(p + up * r, p + up * r * 2.4, r * 0.5, 12)
-    K.mat("steelD").tube(p + up * r * 2.4, p + up * r * 3.6, r * 0.95, 16)
+    """Flanged ball valve in a pipe of radius r along d, with its air drive on top"""
+    d, k, drive = unit(V(*d)), r / 0.1, 0.3 + 1.7 * r
+    parts.ball_body(K, p, x=d, k=k)
+    c = V(*p) - d * 0.045 * k + V(0, 0, 0.2 * k + 0.27 * drive)
+    parts.rack_drive(K, c, x=d, k=drive, m="castG")
 
 
 def arm_lines(K):
@@ -902,8 +898,13 @@ def connector(K, zd):
             bar((u0, v, z), (u1, v, z), 0.07)
         for u in np.linspace(3.18, u1 - 0.12, 8):
             bar((u, v, 0.5), (u, v, h), 0.03)
-    K.mat("dark")
-    bar((u1 + 0.06, v0, h - 0.12), (u1 + 0.06, v1, h - 0.12), 0.06, 0.22)
+    # panel the hoses are bolted to
+    K.mat("black")
+    parts.rbox(K, (u1 + 0.02, 0.1, zd + 0.98), (0.04, 1.86, 0.98), 0.006)
+    K.mat("zinc")
+    for v in np.linspace(v0 + 0.02, v1 - 0.02, 12):
+        for z in (0.54, 1.42):
+            parts.nut(K, (u1 + 0.04, v, zd + z), (1, 0, 0), 0.03, 0.4)
     K.mat("steelD")
     for v in np.arange(v0 + 0.1, v1, 0.1):  # two rows of short tubes between the first two bars
         for u in (2.8, 2.93):
@@ -939,48 +940,52 @@ def connector(K, zd):
     K.mat("steel")
     slope_rail(K, ((4.3, 1.06, zd), (5.6, 1.12, zd), (7.45, 1.4, zd)))
     slope_rail(K, ((4.3, -0.92, zd), (5.3, -0.96, zd), (7.2, -1.12, zd)))
-    # frame that carries the hoses, its struts, clamps behind it
-    uf, top = 6.16, 1.5
+    # frame that carries the hoses: two crossbars on struts, three curved saddles over them
+    uf = 6.16
     K.mat("black")
-    for z in (top + 0.12, top - 0.42):  # the hoses pass between the two bars
-        bar((uf, -0.72, z), (uf, 1.16, z), 0.16, 0.13)
-    for v, foot in ((-0.62, -0.98), (1.06, 1.16)):
-        bar((uf + 0.75, foot, 0), (uf, v, top), 0.2)
-        bar((uf - 0.75, foot, 0), (uf - 0.05, v, top - 0.35), 0.13)
-    K.mat("steel")
-    bar((uf + 0.05, 1.12, top - 0.1), (7.55, 1.6, 0.05), 0.12)
-    for a, b in ((-0.66, -0.02), (0.26, 0.92)):
-        for i in range(4):
-            bar((uf + 0.2 + 0.09 * i, a, top + 0.12), (uf + 0.2 + 0.09 * i, b, top + 0.12), 0.035, 0.1)
-        for v in (a, b):
-            bar((uf + 0.14, v, top - 0.12), (uf + 0.54, v, top - 0.12), 0.05, 0.5)
-    hoses(K, zd, uf, top)
-    # rails on the well's edge, the plate and its two ribbed heads
-    K.mat("dark")
-    for v in (-0.86, 1.02):
-        bar((7.9, v, 0.12), (9.85, v, 0.12), 0.16, 0.22)
-        for u in (8.9, 9.6):
-            rod((u, v - 0.13, 0.28), (u, v + 0.13, 0.28), 0.1, 14)
-    bar((9.3, 0.1, 0.36), (9.85, 0.1, 0.36), 1.8, 0.14)
+    for u, z in ((uf, 0.86), (uf + 0.88, 0.86)):
+        bar((u, -0.86, z), (u, 1.1, z), 0.12, 0.13)
+    for v, foot in ((-0.8, -0.98), (1.04, 1.16)):
+        bar((uf - 0.75, foot, 0), (uf, v, 0.86), 0.13)
+        bar((uf + 1.2, foot, 0), (uf + 0.88, v, 0.86), 0.13)
+        bar((uf + 0.88, foot, 0.02), (uf, v, 0.84), 0.09)
+    for v in (-0.8, 0.13, 1.02):
+        armparts.rocker(K, (uf + 0.44, v, zd + 0.55), k=0.66 / 0.72)
+        K.mat("black")
+        for s in (-0.44, 0.44):
+            bar((uf + 0.44 + s, v, 0.86), (uf + 0.44 + s * 0.97, v, 0.98), 0.1, 0.05)
+    head = (9.88, 0.1, zd + 1.0)
+    hoses(K, zd, uf + 0.44, u1 + 0.04, head)
+    # sled: rails on the well's edge with rollers, cross plate, struts to the head
+    for v in (-0.86, 1.06):
+        K.mat("black")
+        parts.rbox(K, (8.87, v, zd + 0.03), (1.95, 0.2, 0.03), 0.004)
+        parts.rbox(K, (8.87, v, zd + 0.12), (1.95, 0.03, 0.18), 0.004)
+        parts.rbox(K, (8.87, v, zd + 0.215), (1.95, 0.13, 0.025), 0.004)
+        for u in (8.75, 9.55):
+            for s in (-1, 1):
+                parts.rbox(K, (u, v + s * 0.1, zd + 0.28), (0.24, 0.02, 0.22), 0.01)
+            K.mat("tubing").tube((u, v - 0.075, zd + 0.275), (u, v + 0.075, zd + 0.275), 0.045, 20)
+            K.tube((u, v - 0.13, zd + 0.275), (u, v + 0.13, zd + 0.275), 0.018, 12)
+            K.mat("zinc")
+            for s in (-1, 1):
+                parts.nut(K, (u, v + s * 0.11, zd + 0.275), (0, s, 0), 0.034, 0.3)
+            K.mat("black")
+        K.mat("zinc")
+        for u in np.linspace(8.0, 9.75, 8):
+            for s in (-0.07, 0.07):
+                parts.nut(K, (u, v + s, zd + 0.045), (0, 0, 1), 0.026, 0.5)
     K.mat("black")
-    bar((9.8, -0.74, 0.9), (9.8, 0.95, 0.9), 0.12, 0.8)
-    for z in (0.5, 1.32):
-        bar((9.84, -0.8, z), (9.84, 1.0, z), 0.22, 0.1)
-    for v in (-0.76, 0.1, 0.96):
-        bar((9.84, v, 0.5), (9.84, v, 1.32), 0.22, 0.1)
-        bar((9.7, v, 1.25), (9.35, v, 0.42), 0.1)
-    for v in (-0.33, 0.53):
-        K.mat("taupe").cbox((10.02, v, zd + 0.72), (0.3, 0.5, 0.42))
-        K.mat("steel")
-        for i in range(5):
-            bar((10.06, v - 0.27, 1.02 + 0.095 * i), (10.06, v + 0.27, 1.02 + 0.095 * i), 0.36, 0.045)
-        K.mat("steelD")
-        bar((9.98, v, 0.95), (9.98, v, 1.46), 0.18, 0.3)
-        for s in (-0.2, 0.2):
-            K.bolts((10.18, v + s, zd + 0.72), (1, 0, 0), 0.05, 4, 0.03, 0.03)
-    for v in (-0.88, 1.08):  # guide pins
-        rod((9.6, v, 1.0), (10.15, v, 1.0), 0.05)
-        rod((10.15, v, 1.0), (10.25, v, 1.0), 0.03)
+    parts.rbox(K, (9.2, 0.1, zd + 0.375), (0.98, 1.98, 0.03), 0.006)
+    for v in (-0.62, 0.1, 0.82):
+        parts.rbox(K, (9.2, v, zd + 0.42), (0.9, 0.03, 0.07), 0.004)
+        bar((9.74, v, 0.46), (9.8, v, 1.0), 0.1, 0.05)
+        bar((8.85, v, 0.42), (9.76, v, 1.28), 0.07)
+        K.mat("zinc")
+        for u in (8.8, 8.95, 9.6):
+            parts.nut(K, (u, v + 0.05, zd + 0.39), (0, 0, 1), 0.03, 0.5)
+        K.mat("black")
+    armparts.coupling_head(K, head)
     # two floodlights at the edge of the well
     for u, v in ((7.98, -1.06), (7.62, 1.66)):
         K.mat("steelD")
@@ -990,87 +995,71 @@ def connector(K, zd):
         bar((u + 0.08, v, 0.36), (u + 0.1, v, 0.36), 0.26, 0.18)
 
 
-def hoses(K, zd, uf, top):
-    """Hoses of the connector: over the frame at uf, sagging a little, into the back of the plate"""
-    rg = np.random.default_rng(11)
-    mats = "black steelD red black tan black red steelD black black tan black steelD black".split()
-    size = {"black": 0.07, "red": 0.075, "steelD": 0.04, "tan": 0.034}
-    for i, m in enumerate(mats):
-        f = i / (len(mats) - 1)
-        v = -0.6 + 1.6 * f + rg.uniform(-0.05, 0.05)
-        end, z = -0.62 + 0.36 * (i % 5), 0.72 + 0.4 * (i % 2)
-        c = -0.62 + 1.4 * (f * 0.7 + 0.3 * round(f * 3) / 3)  # leaves the cage in four bundles
-        r = size[m] * rg.uniform(0.85, 1.2)
-        swing = v + rg.uniform(-0.1, 0.1)
-        K.mat(m).pipe(
-            [
-                (3.9, c, zd + 1.3 - 0.22 * (i % 3)),
-                (4.5, c, zd + 1.25 - 0.22 * (i % 3)),
-                (5.05, (c + v) / 2, zd + rg.uniform(0.55, 0.9)),
-                (5.6, v, zd + rg.uniform(1.0, 1.25)),
-                (uf - 0.12, v, zd + top - 0.2 + 0.14 * (i % 3)),
-                (uf + 0.6, v, zd + top - 0.17 + 0.14 * (i % 3)),
-                (uf + 1.3, swing, zd + rg.uniform(1.2, 1.5)),
-                (uf + 2.2, (swing + end) / 2, zd + rg.uniform(0.75, 1.1)),
-                (9.1, end, zd + z - rg.uniform(0, 0.12)),
-                (9.75, end, zd + z),
-            ],
-            r,
-            12,
-            3,
-        )
-        K.mat("steel")
-        for u, w, h in ((9.62, end, z), (4.05, c, 1.3 - 0.22 * (i % 3))):
-            K.tube((u, w, zd + h), (u + 0.18, w, zd + h), r * 1.25, 14)
-    # one large hose that rises behind the frame and drops in a bow, one large pale line beside it
-    K.mat("black").pipe(
-        [
-            (4.1, 0.1, zd + 1.0),
-            (5.2, 0.1, zd + 0.7),
-            (5.8, 0.0, zd + 1.3),
-            (uf + 0.2, -0.06, zd + top - 0.12),
-            (7.2, -0.1, zd + top + 0.16),
-            (7.9, -0.15, zd + 1.2),
-            (8.5, -0.3, zd + 0.62),
-            (9.7, -0.33, zd + 0.8),
-        ],
-        0.115,
-        16,
-        3,
+def hoses(K, zd, us, up, head):
+    """Hoses of the connector: from the cage's panel (face at u = up) down through the well in a deep bow, up
+    over the saddles (their middle at us) and into the back of the head. Two large ones and five of middle
+    size from ground-level photos of 2026; the eight thin ones are clamped side by side above them."""
+    R, zs, back = 0.66, zd + 0.55, head[0] - 0.1
+    runs = (
+        # v in the bow, height on the panel, radius, place on the head (across, up), lowest point, wraps
+        (-0.42, 0.82, 0.105, (-0.36, 0.0), 80.95, (("sleeve", 0.2, 0.34), ("foil", 0.86, 0.94))),
+        (
+            0.50,
+            0.82,
+            0.105,
+            (0.36, 0.0),
+            80.9,
+            (("foil", 0.2, 0.25), ("foil", 0.72, 0.79), ("foil", 0.88, 0.93)),
+        ),
+        (-0.68, 1.12, 0.06, (-0.60, 0.17), 81.2, (("foil", 0.8, 0.86),)),
+        (-0.20, 1.10, 0.06, (-0.09, 0.19), 81.05, ()),
+        (0.03, 0.78, 0.06, (-0.09, -0.19), 81.3, (("sleeve", 0.3, 0.42),)),
+        (0.25, 1.10, 0.06, (0.09, 0.19), 81.0, (("foil", 0.84, 0.9),)),
+        (0.78, 1.12, 0.06, (0.60, 0.17), 81.2, ()),
     )
-    K.mat("taupe").pipe(
-        [
-            (4.1, 0.62, zd + 1.0),
-            (5.4, 0.6, zd + 1.15),
-            (uf, 0.62, zd + top - 0.1),
-            (7.4, 0.66, zd + top + 0.02),
-            (8.4, 0.72, zd + 1.15),
-            (9.7, 0.6, zd + 1.0),
-        ],
-        0.1,
-        16,
-        3,
-    )
-    # ribbed orange hose on the north side
-    path = [V(7.0, 1.02, zd + 1.3), V(7.7, 1.12, zd + 1.05), V(8.3, 1.14, zd + 0.78), V(8.9, 1.04, zd + 0.62)]
-    path.append(V(9.7, 0.82, zd + 0.7))
-    K.mat("orange").pipe(path, 0.06, 14, 3)
-    for a, b in zip(path, path[1:]):
-        n = int(np.linalg.norm(b - a) / 0.09)
-        for i in range(n):
-            p = a + (b - a) * (i + 0.5) / n
-            K.tube(p - unit(b - a) * 0.02, p + unit(b - a) * 0.02, 0.075, 14)
-    # cable chain above the hoses
-    a, b, up = V(8.05, 0.3, zd + 1.36), V(9.6, 0.36, zd + 1.5), V(0, 0, 1)
-    d = unit(b - a)
-    n = V(-d[1], d[0], 0)
-    for i in range(13):
-        p = a + (b - a) * i / 12
-        K.mat("dark")
-        for s in (-1, 1):
-            K.beam(p + n * 0.13 * s - d * 0.05, p + n * 0.13 * s + d * 0.05, 0.025, 0.12)
-        K.mat("steel").beam(p - n * 0.15 + up * 0.065, p + n * 0.15 + up * 0.065, 0.045, 0.02)
-        K.beam(p - n * 0.15 - up * 0.065, p + n * 0.15 - up * 0.065, 0.045, 0.02)
+    for v, z, r, (y, h), low, wraps in runs:
+        nose = 2 * r  # length of the end fitting
+        o, y = R + r, head[1] + y
+        path = [
+            (up + nose, v, zd + z),
+            (up + nose + 0.12, v, zd + z - 0.02),
+            (4.86, v, zd + 0.1),
+            (4.93, v, zd - 0.9),
+            (5.08, v, low + 0.32),
+            (5.4, v, low),
+            (5.72, v, low + 0.32),
+            (5.84, v, zd - 0.9),
+            (us - o, v, zs - 0.15),
+            (us - 0.7 * o, v, zs + 0.71 * o),
+            (us, v, zs + o),
+            (us + 0.8, v * 0.8 + y * 0.2, zd + 1.22),
+            (us + 1.9, v * 0.3 + y * 0.7, zd + 1.02 + 0.6 * h),
+            (back - nose - 0.35, y, head[2] + h),
+            (back - nose, y, head[2] + h),
+        ]
+        armparts.hose(K, path, r, "braid", wraps)
+    for g, (c, y) in enumerate(((-0.34, -0.42), (0.42, 0.18))):
+        for i in range(4):
+            r, e = 0.028, 0.0644 * (i - 1.5)
+            o, v, y1 = R + 0.27, c + e, head[1] + y + e * 1.5
+            path = [
+                (up + 0.056, v * 1.6, zd + 1.34),
+                (up + 0.2, v * 1.6, zd + 1.3),
+                (4.72 + 0.03 * i, v * 1.3, zd + 0.7),
+                (4.95, v, zd - 0.45),
+                (5.4, v, zd - 1.05 + 0.05 * i),
+                (5.72, v, zd - 0.3),
+                (us - o, v, zs + 0.05),
+                (us - 0.7 * o, v, zs + 0.71 * o),
+                (us, v, zs + o),
+                (us + 0.95, v, zd + 1.5),
+                (us + 1.9, v, zd + 1.5),
+                (back - 0.3, y1, zd + 1.5),
+                (back + 0.04, y1, head[2] + 0.5),
+            ]
+            armparts.hose(K, path, r, "sleeve" if (i + g) % 4 == 1 else "braid")
+        for u, z in ((us, zs + R + 0.27), (us + 0.95, zd + 1.5), (us + 1.9, zd + 1.5)):
+            armparts.hose_clamp(K, (u, c, z), n=4, r=0.028)
 
 
 def tip_apron(K, zd):
@@ -1154,14 +1143,38 @@ def boom(K):
     for i, (a0, b0) in enumerate(zip(zig, zig[1:])):
         a, b = (s1 - 0.1, s0 + 0.1) if i % 2 else (s0 + 0.1, s1 - 0.1)
         K.beam((a0, a, zb(a0) - 0.33), (b0, b, zb(b0) - 0.33), 0.2, 0.08)
+    # joints of the posts on the chords, brackets of the deck, survey targets, banks of tubes along both sides
+    rise = 1.1 / e
+    for v, s in ((s0, 1), (s1, -1)):
+        for u in posts:
+            low = max(u, 0.2)
+            armparts.truss_node(K, (low, v - s * 0.133, zb(low) - 0.15), x=(s, 0, s * rise))
+            armparts.truss_node(K, (low, v - s * 0.133, zd - 0.32), x=(-s, 0, 0), z=(0, 0, -1), k=0.94)
+        for u in (0.9, 1.85, 3.0, 4.2, 5.5, 6.7, 7.9, 8.9):
+            armparts.deck_bracket(K, (u, v, zd - 0.17), x=(s, 0, 0))
+        for u in posts[2:5]:
+            armparts.target(K, (u, v - s * 0.12, zb(u) + 1.5), x=(s, 0, 0))
+        for i in range(5):
+            a = 0.12 + 1.8 * i if s > 0 else e - 1.8 * i
+            armparts.tube_bank(K, (a, v + s * 0.22, zb(a) + 0.3), x=(s, 0, s * rise))
+    for u, w, h in ((3.4, 0.5, 0.8), (4.3, 0.7, 0.6), (6.6, 0.5, 0.8), (7.9, 0.7, 0.6)):
+        for v, s in ((s0 + 0.62, 1), (s1 - 0.62, -1)):
+            if s < 0 and u < 4:
+                continue
+            K.mat("black")
+            for o in (-0.3 * w, 0.3 * w):
+                K.beam((u + o, v + s * 0.025, zb(u) - 0.1), (u + o, v + s * 0.025, zd - 0.35), 0.05, 0.05)
+            armparts.cabinet(K, (u, v, zb(u) + 1.45), x=(s, 0, 0), w=w, h=h)
     # end plate with four small connectors
     ve = s0 - 0.05
     K.mat("black").beam((e + 0.12, ve, zb(e) + 0.05), (e + 0.12, ve, zd - 0.45), 0.34, 0.06)
-    for h in (0.45, 0.75, 1.0, 1.55):
-        c = V(e + 0.28, ve, zb(e) + h)
-        K.mat("dark").beam(c - (0.1, 0, 0), c + (0.03, 0, 0), 0.17, 0.2)
-        K.mat("steel").tube(c + (0.03, 0, 0), c + (0.12, 0, 0), 0.07, 14)
-        K.tube(c + (0.12, 0, 0), c + (0.2, 0, 0), 0.05, 14)
+    for i, h in enumerate((0.45, 0.75, 1.0, 1.55)):
+        c = V(e + 0.24, ve, zb(e) + h)
+        K.mat("castG")
+        parts.rbox(K, c, (0.18, 0.17, 0.2), 0.012)
+        K.mat("zinc")
+        parts.corner_screws(K, c + (0.09, 0, 0), (0, 0.065, 0), (0, 0, 0.08), (1, 0, 0), 0.016)
+        armparts.plug(K, c + (0.09, 0, 0), k=1.8, m="red" if i % 2 else "label")
     # stair on the south-west side down to a small railed platform
     K.mat("black").stair((0.35, -2.1, zd + 0.02), (3.2, -2.1, zb(3.2) + 0.1), 0.75)
     f = [(u, v, zb(3.4) + 0.1) for u, v in ((3.15, -2.6), (4.35, -2.6), (4.35, -1.33), (3.15, -1.33))]
@@ -1170,34 +1183,13 @@ def boom(K):
     railing(K, [f[0], f[1], f[2]], 1.1, 0.8, 0.03)
     for u in (3.2, 4.3):
         K.beam((u, -2.55, zb(3.4) - 0.1), (u, s0, zb(3.4) - 0.25), 0.14, 0.2)
-    # inside: rack of bottles, hoses hanging in loops, a cabinet with a column of cable glands
+    # inside: rack of bottles
     for i in range(5):
         a0, b0 = V(0.45 + 0.27 * i, -0.65, zb(1) + 0.15), V(0.45 + 0.27 * i, -0.65, zb(1) + 1.5)
         K.mat("white").tank(a0, b0, 0.11, 0.6, 16)
         K.mat("steelD").tube(b0, b0 + up * 0.12, 0.03, 12)
     for h in (0.4, 1.1):
         K.beam((0.3, -0.53, zb(1) + h), (1.7, -0.53, zb(1) + h), 0.05, 0.08)
-    for i in range(12):
-        v, d0 = -0.75 + 0.17 * i, 0.12 * (i % 4)
-        K.mat("red" if i % 5 == 1 else "steelD" if i % 3 else "grey")
-        K.pipe(
-            [
-                (1.9 + d0, v, zd - 0.2),
-                (2.15 + d0, v, zb(2) + 0.95),
-                (2.9, v, zb(3) + 0.35 + d0),
-                (4.0 - d0, 0.3 + (v - 0.3) * 0.8, zb(4) + 0.45 + d0),
-                (4.7 - d0, 0.3 + (v - 0.3) * 0.7, zd - 0.2),
-            ],
-            0.05 + 0.012 * (i % 3),
-            12,
-            9,
-        )
-    c = V(4.45, -0.7, zb(4.4) + 0.5)
-    K.mat("grey").beam(c - (0.22, 0, 0), c + (0.22, 0, 0), 0.35, 0.95)
-    K.mat("steelD").beam(c - (0.19, 0.18, 0), c + (0.19, -0.18, 0), 0.02, 0.88)
-    for i in range(6):
-        g = c + (0.22, 0, 0.36 - 0.14 * i)
-        K.tube(g, g + (0.08, 0, 0), 0.035, 12)
     # deck round the open well under the pipes and hoses; the well is wider near the tip
     K.mat("steelD")
     for poly in (
@@ -1312,36 +1304,32 @@ def arm_hinge(K):
     # swing cylinder between the post and the knee: clamps, black bellows, rod and clevis
     a, e = V(-6.95, 9.2, 78.9), mid + V(0.25, 0.35, 0)
     d = unit(e - a)
-    full = np.linalg.norm(e - a)
-    K.mat("black").tube(a, a + d * 2.2, 0.33, 20)
-    K.mat("tan")
-    for u in (0.2, 0.55, 0.85, 1.2, 1.55, 1.9):
-        K.tube(a + d * u, a + d * (u + 0.07), 0.36, 20)
-    prof = []
-    for i in range(16):
-        prof += [(i / 16, 0.15), ((i + 0.5) / 16, 0.23)]
-    K.mat("dark").lathe(a + d * 2.2, a + d * (full - 0.6), [*prof, (1, 0.15)], 16)
-    K.mat("steelD").tube(a + d * (full - 0.6), e, 0.12, 16)
+    armparts.swing_ram(K, a, x=d, k=np.linalg.norm(e - a) / 4.3)
     K.mat("grey").beam(a + V(0.5, 0.15, 0), a, 0.5, 0.6)
     for o in (-0.24, 0.24):
         K.mat("black").beam(e + up * o - d * 0.35, mid + up * o, 0.5, 0.07)
-    K.tube(e - up * 0.36, e + up * 0.36, 0.1, 14)
 
     def flange(c, n, r):
-        n = unit(V(*n))
-        c = V(*c)
-        K.mat("steelD").tube(c - n * 0.05, c + n * 0.05, r * 1.45, 20)
-        K.bolts(c, n, r * 1.25, 12, 0.05, 0.05)
+        parts.flange(K, c, x=n, k=r / 0.25, m="bareplate")
 
     def bellows(c0, c1, r):
-        """metal bellows in a pipe, a bolted flange at each end"""
+        """metal bellows in a pipe, a bolted flange at each end, tie rods between them"""
         c0, c1 = V(*c0), V(*c1)
         w = [(0, r)]
-        for i in range(7):
-            w += [((i + 0.35) / 7, r * 1.16), ((i + 0.65) / 7, r * 1.16), ((i + 0.99) / 7, r)]
-        K.mat("steel").lathe(c0, c1, w, 20)
+        for i in range(9):
+            w += [((i + 0.3) / 9, r * 1.17), ((i + 0.7) / 9, r * 1.17), ((i + 0.99) / 9, r)]
+        K.mat("tubing").lathe(c0, c1, w, 32)
         flange(c0, c1 - c0, r)
         flange(c1, c1 - c0, r)
+        K.mat("zinc")
+        for x, y in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+            o = V(x, y, 0) * r * 1.62
+            K.tube(c0 + o - (c1 - c0) * 0.12, c1 + o + (c1 - c0) * 0.12, 0.013, 8)
+            for c, n in ((c0, c0 - c1), (c1, c1 - c0)):
+                parts.rbox(
+                    K, c + V(x, y, 0) * r * 1.52, (0.05 + 0.05 * abs(x), 0.05 + 0.05 * abs(y), 0.03), 0.004
+                )
+                parts.nut(K, c + o + unit(n) * 0.015, n, 0.032, 0.5)
 
     # upper line: insulated in sheet metal on the tower, bellows at the hinge, black along the frame's top
     xh, xf = -8.7, -9.65  # beside the hinge post, outside the frame
@@ -1382,8 +1370,7 @@ def arm_hinge(K):
     for z0, z1 in ((76.7, 77.8), (78.5, 79.9), (80.4, 83.3)):  # insulated lengths of the riser
         K.mat("black").tube((xf, 2.8, z0), (xf, 2.8, z1), 0.24, 18)
     for z in (78.25, 80.15, 83.55):
-        K.mat("grey").box((xf - 0.32, 2.38, z - 0.06), (xf + 0.62, 3.22, z + 0.06))
-        K.mat("steelD").tube((xf, 2.8, z - 0.12), (xf, 2.8, z + 0.12), 0.24, 18)
+        armparts.pipe_fork(K, (xf, 2.8, z))
     # small line with a rotary flange
     xs = xh - 0.55
     K.mat("black").pipe(
@@ -1419,7 +1406,8 @@ def arm_hinge(K):
         z = 85.75 - 0.27 * i
         x = -8.7 + 0.5 * (i % 2)
         K.mat("steel").tube((-6.3, 8.3, z + 0.1), (x, 7.3, z), 0.055, 12)
-        K.mat("steelD").pipe(
+        armparts.hose(
+            K,
             [
                 (x, 7.3, z),
                 (x, 6.9, z),
@@ -1430,12 +1418,12 @@ def arm_hinge(K):
                 (x - 0.25, 1.6, 83.75),
                 arm_point(-0.4, 1.1 + 0.2 * i, 83.4),
             ],
-            0.075,
-            12,
-            4,
+            0.062,
+            "taupe",
+            weave=False,
         )
-        K.mat("grey").tube((x, 7.1, z), (x, 6.8, z), 0.1, 12)
-        K.tube((x, 5.45, z - 0.2), (x, 5.15, z - 0.2), 0.1, 12)
+        for y, h in ((6.95, z), (5.3, z - 0.2)):  # clamps on the two uprights
+            armparts.hose_clamp(K, (x, y, h), x=(0, 1, 0), n=1, r=0.062)
     # bank of thin tubes sagging behind the frame
     K.mat("steelD").beam((-7.6, 8.1, 79.4), (-7.6, 8.1, 81.4), 0.1, 0.5)
     K.beam((-7.6, 0.1, 79.0), (-7.6, 0.1, 80.9), 0.1, 0.5)
@@ -1447,6 +1435,14 @@ def arm_hinge(K):
             8,
             20,
         )
+        for y, h in ((7.4, z - 0.07), (4.4, z - 0.285), (1.5, z - 0.375)):  # clamp blocks on the combs
+            K.mat("bareplate")
+            parts.rbox(K, (-7.645, y, h), (0.07, 0.05, 0.1), 0.006)
+            K.mat("zinc")
+            parts.nut(K, (-7.61, y, h + 0.03), (1, 0, 0), 0.02, 0.4)
+    K.mat("castG")
+    for y, h in ((7.4, 80.35), (4.4, 80.13), (1.5, 80.04)):
+        parts.rbox(K, (-7.7, y, h), (0.05, 0.05, 2.0), 0.004)
 
 
 def qd_arm(K):
