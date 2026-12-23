@@ -27,6 +27,7 @@ import math
 import numpy as np
 
 import steelwork
+import tankparts
 from kit import COL, Kit, V, unit
 from pad1 import height as ground
 
@@ -2500,48 +2501,9 @@ STORAGE += [151.74, 157.91]
 STACKS = [188.86, 195.0, 201.15, 207.3]  # white tanks with a vent stack at the north end
 BANDED = [213.5, 219.7]  # beige, with stiffening rings; not connected to anything
 ARMS = [225.79, 231.98, 238.15, 244.26]  # white tanks fed from the rack by an arm
+WIDE = ((264.1, -1), (272.6, 1))  # wide tanks: middle, side on which the vent pipe comes down
 AXIS = 6.7  # height of every long tank's middle line
 FLOOR = 1.3  # the tanks stand on a raised slab, level with the pump pad
-
-
-def long_tank(K, x, n, colour="white", rings=False, south=None):
-    """Storage tank 6.1 m wide and 48.9 m long, north tip at y = n, on two pairs of pedestals.
-
-    Length, supports and height: aerial of 7 December 2026 (its camera was solved from ten tanks, about 1 px
-    left over). Lifting brackets and round covers: aerial of 13 December 2026. The frame's origin has to lie
-    on the slab the tank stands on."""
-    r, z, s = 3.05, AXIS - FLOOR, n - 48.9 if south is None else south  # the frame lies on the slab
-    K.mat(colour).tank((x, n, z), (x, s, z), r, 0.45, 40)
-    for i in range(6):  # round caps in an arc on the north head: ground pictures of 5 November 2026
-        a = math.radians(-34 + 13.6 * i)
-        q = V(x + 2.05 * math.sin(a), n - 1.37 * (1 - math.sqrt(1 - (2.05 / r) ** 2)), z + 2.05 * math.cos(a))
-        K.tube(q - V(0, 0.15, 0), q + V(0, 0.12, 0), 0.18, 16)
-    for y in (n - 10.9, n - 37.5):
-        K.mat(colour).lathe((x, y - 0.04, z), (x, y + 0.04, z), [(0, r + 0.012), (1, r + 0.012)], 40, False)
-        for e in (-1, 1):
-            K.mat(colour).beam(
-                (x + e * 1.75, y, z - 3.5), (x + e * 2.32, y, z - 1.75), 0.2, 0.95, up=(e, 0, 0)
-            )
-            K.cbox((x + e * 1.75, y, z - 3.5), (0.8, 1.05, 0.06))
-            K.mat("dark").tube((x + e * 1.75, y, 0.1), (x + e * 1.75, y, z - 3.52), 0.36, 18)
-            K.cbox((x + e * 1.75, y, 0.05), (1.05, 1.05, 0.1))
-            K.bolts((x + e * 1.75, y, 0.08), (0, 0, 1), 0.44, 8, 0.05, 0.06)
-            out, up = V(e * 0.76, 0, 0.65), V(-e * 0.65, 0, 0.76)  # bracket on the shoulder, 40 deg up
-            c = V(x, y, z) + out * r
-            K.mat("steelD").beam(c - up * 0.3, c + up * 0.12, 0.05, 0.5, up=out)
-            K.beam(c - out * 0.02, c + out * 0.34, 0.34, 0.06, up=up)
-            K.beam(c + out * 0.3 - V(0, 0.25, 0), c + out * 0.3 + V(0, 0.25, 0), 0.12, 0.05, up=out)
-            c = V(x, y - 0.35, z) + V(e * 0.5, 0, 0.866) * r
-            K.mat(colour).tube(c, c + V(e * 0.5, 0, 0.866) * 0.05, 0.24, 16)
-    if rings:
-        for i in range(16):
-            y = s + 4.2 + 2.68 * i
-            K.mat("dark").lathe((x, y - 0.05, z), (x, y + 0.05, z), [(0, r + 0.05), (1, r + 0.05)], 40, False)
-        for v in (-9.57, -3.46, 1.81, 9.86, 16.75, 22.09, 28.07):
-            K.mat("rust").box((x - 0.24, v - 0.22, z + r - 0.03), (x + 0.24, v + 0.22, z + r + 0.32))
-        for u, h in ((-1.6, 3.2), (-0.9, 3.8), (0, 3.1), (0.5, 4.4), (1.2, 3.5), (1.8, 3.9)):  # capped stubs
-            K.mat("steel").tube((x + u, n - 0.5, h), (x + u, n + 0.45, h), 0.07, 10)
-            K.tube((x + u, n + 0.45, h), (x + u, n + 0.52, h), 0.13, 10)
 
 
 def head_pipes(K, x, n):
@@ -2599,8 +2561,8 @@ def storage(K):
     K.frame((*SOUTH, FLOOR), YAW)  # everything here is measured from the slab
     for i, x in enumerate(STORAGE):
         n = 27.3
-        paint = "ivory" if i < 3 else "beige" if i < 8 else "linen" if i < 12 else "white"
-        long_tank(K, x, n, paint)
+        paint = "tkIvory" if i < 3 else "tkBeige" if i < 8 else "tkLinen" if i < 12 else "tkWhite"
+        tankparts.long_tank(K, x, n, AXIS - FLOOR, paint)
         # arm from the rack: jacketed pipe, bare elbow and riser down to the pipes under the head
         y, z = 32.0 if x < 83 else 31.55, Z_WALL - FLOOR
         jacketed(K, [(x, y, z), (x, 29.6, z)], 0.24, 1.0)
@@ -2682,7 +2644,7 @@ def east_yard(K):
     rack_east(K)
     K.frame((*SOUTH, FLOOR), YAW)  # tanks and everything between them stand on the raised slab
     for x in STACKS + ARMS + BANDED:
-        long_tank(K, x, 34.1, "beige" if x in BANDED else "white", x in BANDED)
+        tankparts.long_tank(K, x, 34.1, AXIS - FLOOR, "tkBeige" if x in BANDED else "tkWhite", x in BANDED)
     for x in STACKS:  # vent stack on a black frame, sloping pipe to the rack
         head_pipes(K, x, 34.1)
         K.mat("steel").lathe((x, 39.9, 5.7), (x, 39.9, 9.4), [(0, 0.2), (0.93, 0.2), (1, 0.07)], 14)
@@ -2722,14 +2684,8 @@ def east_yard(K):
         for x in np.arange(u0 + 1.2, u1, 3.1):
             K.beam((x, 38.5, 0), (x, 38.5, 5.0), 0.1)
             K.beam((x, 38.4, 4.95), (x, 39.6, 4.95), 0.1)
-    # two wide tanks and a small one at the east end; the feet are a guess
-    z = AXIS + 1.8 - FLOOR
-    for x in (264.1, 272.6):
-        K.mat("ivory").tank((x, 37.0, z), (x, 4.9, z), 3.9, 0.55, 44)
-        for y in (11, 20.3, 29.6):
-            K.lathe((x, y - 0.12, z), (x, y + 0.12, z), [(0, 3.95), (1, 3.95)], 44, False)
-            K.mat("dark").box((x - 2.6, y - 0.4, 0), (x + 2.6, y + 0.4, z - 2.85))
-            K.mat("ivory")
+    for x, side in WIDE:
+        tankparts.wide_tank(K, x, 37.0, AXIS + 1.8 - FLOOR, side, pipe=side < 0)
     K.mat("white").tank((281.9, 25.1, 2.0), (281.9, 13.4, 2.0), 1.6, 0.5, 32)
     for y in (15.8, 22.7):
         K.mat("dark").box((280.7, y - 0.2, 0), (283.1, y + 0.2, 1.1))

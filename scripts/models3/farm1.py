@@ -38,7 +38,6 @@ LANE = 0.02  # top of the concrete lane between the rack and the road wall
 SLAB = 0.32  # top of the raised yard in the frame that build() lifts by LIFT
 LIFT = FLOOR - SLAB
 UPPER, LOWER = 7.0, 4.9  # middle of the main rack's upper pipes and of the thick one below them
-WIDE = ((264.1, -1), (272.6, 1))  # wide tanks: middle, side on which the vent pipe comes down
 WIDE_R, WIDE_Z = 3.9, AXIS - LIFT + 1.8  # radius and height of their middle line
 STATIONS = (25.8, 20.3, 14.8, 9.3, 3.8, -1.7, -7.2, -12.7)  # filling stations, one per bay of the yard
 
@@ -341,71 +340,7 @@ def precast(K):
 
 
 def wide_fittings(K):
-    """Manholes, vent pipes, lugs and weld plates on the two wide tanks, and what stands beside them.
-
-    Built for a radius of 3.9 and a middle line 1.8 m above that of the long tanks, as measured from both
-    sides."""
-
-    def on(x, a, y, lift=0.0):  # point on the tank: angle from the top, positive to the east
-        a = math.radians(a)
-        return V(x + (WIDE_R + lift) * math.sin(a), y, WIDE_Z + (WIDE_R + lift) * math.cos(a))
-
-    def out(a):
-        return V(math.sin(math.radians(a)), 0, math.cos(math.radians(a)))
-
-    for x, side in WIDE:
-        top = WIDE_Z + WIDE_R
-        prof = [(0, 0.5), (0.45, 0.5)]
-        prof += [(0.45 + 0.036 * k, 0.5 + 0.05 * (k % 2)) for k in range(1, 11)]  # bellows
-        prof += [(0.86, 0.5), (0.86, 0.66), (1, 0.66)]
-        K.mat("steelD").lathe((x, 20.0, top - 0.9), (x, 20.0, top + 0.75), prof, 28)
-        K.bolts((x, 20.0, top + 0.69), (0, 0, 1), 0.6, 20, 0.08, 0.06)
-        for k in range(4):
-            z = top + 0.08 * k
-            K.lathe((x, 21.55, z), (x, 21.55, z + 0.04), [(0, 0.22), (1, 0.22)], 18)
-        # vent: neck, bend, sloping jacketed pipe over the side and straight down to the ground
-        y, r = 21.55, 0.16
-        K.mat("steel").tube((x, y, top - 0.6), (x, y, top + 0.5), r, 16)
-        flange(K, (x, y, top + 0.42), (x, y, top + 0.6), r, 16)
-        far = x + side * (WIDE_R + 0.32)
-        swept(K, [(x, y, top + 0.55), (x, y, top + 1.45), (x + side * 0.9, y, top + 1.2)], r, 0.36, 16, 7)
-        K.mat("black")
-        swept(
-            K, [(x + side * 0.75, y, top + 1.25), (far, y, WIDE_Z + 1.3), (far, y, 1.0)], r + 0.04, 0.5, 16, 6
-        )
-        K.mat("steel")
-        q, e = y + 0.42, far + side * 0.28
-        line = [(x, 21.6, top + 0.75), (x, q, top + 0.75), (x + side * 1.6, q, top + 0.35)]
-        swept(K, [*line, (far, q, WIDE_Z + 1.0), (far, q, 1.0)], 0.07, 0.3, 12, 5)
-        K.mat("black").beam((e, y - 0.2, 3.4), (e, y + 0.7, 3.4), 0.14)
-        K.beam((e, y + 0.6, SLAB), (e, y + 0.6, 3.4), 0.18)
-        K.mat("steel").tube((far, y, WIDE_Z + 0.4), (far, y, WIDE_Z + 0.65), r + 0.06, 16)
-        flange(K, (far, y, 1.25), (far, y, 1.05), r + 0.02, 16)
-        K.tube((far, y, SLAB), (far, y, 1.06), 0.1, 12)
-        K.mat("white")
-        for y in (33.5, 31.2, 28.9, 27.3, 25.1, 22.6, 16.2, 14.0, 12.5, 10.3, 8.0, 6.0):  # square pads
-            for a in (-27, 0) if y != 22.6 else (0,):
-                p, n = on(x, a, y), out(a)
-                K.beam(p - n * 0.05, p + n * 0.05, 0.17, 0.17, up=(0, 1, 0))
-        for y in (33.5, 31.2, 28.9, 27.3, 25.0):  # curved plates over the top
-            for a in range(-15, 15, 5):
-                p, q = on(x, a, y, 0.004), on(x, a + 5, y, 0.004)
-                K.beam(p, q, 0.4, 0.03, up=out(a + 2.5))
-        for y, a in ((27.7, -42), (13.1, -44), (27.7, 38), (13.1, 38)):  # round plates, the east ones a guess
-            p, n = on(x, a, y), out(a)
-            K.tube(p - n * 0.06, p + n * 0.025, 0.36, 24)
-        for y in (15.3, 21.0, 29.7):  # weld seams
-            K.lathe(
-                (x, y - 0.03, WIDE_Z),
-                (x, y + 0.03, WIDE_Z),
-                [(0, WIDE_R + 0.012), (1, WIDE_R + 0.012)],
-                44,
-                False,
-            )
-        K.mat("steel").tube(
-            (x - 0.3, 6.0, WIDE_Z + 2.4), (x - 0.3, 4.95, WIDE_Z + 2.4), 0.11, 14
-        )  # nozzle in the south head
-        blind(K, (x - 0.3, 4.95, WIDE_Z + 2.4), (0, -1, 0), 0.11)
+    """What stands beside the two wide tanks, and the fittings of the small one. The tanks: tankparts.py."""
     # free-standing vent between the two
     K.mat("steel").tube((268.35, 27.7, SLAB), (268.35, 27.7, 9.9), 0.13, 16)
     K.lathe((268.35, 27.7, 9.85), (268.35, 27.7, 10.2), [(0, 0.13), (0.2, 0.21), (0.8, 0.21), (1, 0.13)], 16)
