@@ -266,7 +266,7 @@ def ground(K):
         top = PAD + (LOW if i < 2 else HIGH)
         t = unit(V(*b, 0) - V(*a, 0)) * 0.2  # closes the corners
         a, b = V(*a, 0) - (t if i else 0), V(*b, 0) + t
-        K.mat("concL").beam(a + V(0, 0, (top + BELOW) / 2), b + V(0, 0, (top + BELOW) / 2), 0.4, top - BELOW)
+        K.mat("wallP").beam(a + V(0, 0, (top + BELOW) / 2), b + V(0, 0, (top + BELOW) / 2), 0.4, top - BELOW)
         K.mat("concD")  # joints between the cast sections
         length = np.linalg.norm(b - a)
         for u in np.arange(6, length - 1, 6):

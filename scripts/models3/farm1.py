@@ -806,7 +806,7 @@ def panel_wall(K, a, b, y, h, t=0.3, pitch=3.0, caps=False):
     n = max(1, round((b - a) / pitch))
     for i in range(n):
         x0, x1 = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
-        K.mat("concL").box((x0 + 0.015, y - t / 2, -0.3), (x1 - 0.015, y + t / 2, h))
+        K.mat("wallP").box((x0 + 0.015, y - t / 2, -0.3), (x1 - 0.015, y + t / 2, h))
         K.mat("concD").box((x0 - 0.02, y - t / 2 + 0.05, -0.3), (x0 + 0.02, y + t / 2 - 0.05, h - 0.02))
     if caps:
         K.mat("white").box((a, y - t / 2 - 0.02, h), (b, y + t / 2 + 0.02, h + 0.04))
@@ -827,12 +827,12 @@ def road_bay(K):
     for a, b, y in ((99.8, 112.05, 46.3), (112.05, 143.5, 45.2), (143.5, 172.2, 46.1)):
         panel_wall(K, a, b, y, 2.9, 0.28, 3.1, True)
     for x, y0, y1 in ((112.05, 45.2, 46.3), (143.5, 45.2, 46.1)):
-        K.mat("concL").box((x - 0.14, y0, -0.3), (x + 0.14, y1, 2.9))
+        K.mat("wallP").box((x - 0.14, y0, -0.3), (x + 0.14, y1, 2.9))
     # wall across the lay-by's west end, from the low wall to the road wall; it holds the raised west yard
     n = 5
     for i in range(n):
         a, b = (99.9 - 0.22 * i, 46.3 + 3.15 * i), (99.9 - 0.22 * (i + 1), 46.3 + 3.15 * (i + 1) - 0.03)
-        K.mat("concL").beam((*a, 1.35), (*b, 1.35), 0.28, 3.3)
+        K.mat("wallP").beam((*a, 1.35), (*b, 1.35), 0.28, 3.3)
     K.mat("white")
     for i in range(9):  # painted crossing over the open bay in the road wall
         x = 101.6 + 2.35 * i

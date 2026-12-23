@@ -18,7 +18,7 @@ The surface numbers are guesses, compared by eye with the video."""
 import bpy
 
 import concrete
-from concrete import SLAB, WALL, cast
+from concrete import LOOSE, SLAB, WALL, cast, loose, plain
 
 
 def surf(
@@ -67,14 +67,14 @@ SURF = {
     "blue": surf(0.45, 3, (0.08, 0.08, 0.08), 0.08),
     "rust": surf(0.90, 1.2, (0.30, 0.20, 0.12), 0.05, streak=0.15),
     # concrete and paving
-    "conc": surf(0.90, 5, (0.10, 0.11, 0.13), 0.05, streak=0.24, part=(0.13, 0.03)),
+    "conc": surf(0.90, part=(0.13, 0.03), cast=plain()),
     # the farm's blast wall: concrete, grey steel plates, and a stained band painted by vertex tones
-    "wallC": surf(0.90, part=(0.05, 0.008), cast=cast(WALL, 0, FORM, top=9.7, joints=0)),
+    "wallC": surf(0.90, part=(0.05, 0.008), cast=cast(WALL, 0, FORM, (0.207, 2.47), 2.0, 9.7, joints=0)),
     "wallPlate": surf(0.60, 3, (0.04, 0.04, 0.05), 0.08, streak=0.05, part=(0.07, 0.008)),
     "wallBand": surf(0.88, 1.2, (0.09, 0.09, 0.09), 0.05, streak=0.10, part=(0.30, 0.0)),
-    "tan": surf(0.90, 5, (0.10, 0.12, 0.14), 0.05, streak=0.24, part=(0.13, 0.03)),
-    "concD": surf(0.92, 5, (0.13, 0.14, 0.15), 0.05, streak=0.20, part=(0.08, 0.03)),
-    "concL": surf(0.88, 5, (0.08, 0.09, 0.11), 0.05, streak=0.18, part=(0.10, 0.04)),
+    "tan": surf(0.90, part=(0.13, 0.03), cast=plain()),
+    "concD": surf(0.92, part=(0.08, 0.03), cast=plain(0.20)),
+    "concL": surf(0.88, part=(0.10, 0.04), cast=plain(0.20)),
     # slabs of Pad 2, the pump farm and Pad 1: the same concrete, joints along the trench or the pumps
     "pad": surf(0.92, part=(0, 0), cast=cast(SLAB, -9.25, shift=(1.5, -13.2))),
     "padF": surf(0.92, part=(0, 0), cast=cast(SLAB, 11.9)),
@@ -82,19 +82,22 @@ SURF = {
     # cast walls: the pump farm's blast wall, the basin at the front corner, the kerb round Pad 2
     "wallF": surf(0.90, part=(0.05, 0.008), cast=cast(WALL, 0, FORM, top=8.3)),
     "wallB": surf(0.90, part=(0.05, 0.008), cast=cast(WALL, 0, (1.2, 3.8), (0, -1.45), -0.6, 0.05)),
+    "wallP": surf(0.90, part=(0.08, 0.02), cast=cast(WALL, 0, (3.0, 8.0), top=3.6, joints=0, holes=0)),
+    "freshC": surf(0.88, part=(0.06, 0.01), cast=cast(WALL, -12, FORM, foot=-20, top=1.0)),
+    "wallK": surf(0.80, part=(0.12, 0.0), cast=cast(WALL, 0, (3.0, 8.0), top=4.3, joints=0, holes=0)),
     "kerbC": surf(0.90, part=(0.06, 0.008), cast=cast(WALL, 0, (1.22, 4.0), (0, -1.4), -1.2, 0.27)),
-    "slabT": surf(0.90, 4, (0.14, 0.14, 0.14), 0.05, part=(0.72, -0.06)),
-    "slabRust": surf(0.93, 2.5, (0.20, 0.22, 0.24), 0.05, part=(0.30, 0.05)),
-    "asphalt": surf(0.90, 12, (0.14, 0.13, 0.12), 0.06, part=(0, 0)),
+    "slabT": surf(0.90, 4, (0.14, 0.14, 0.14), 0.05, part=(0.72, -0.06), cast=cast(SLAB, 11.9, joints=0)),
+    "slabRust": surf(0.93, 2.5, (0.20, 0.22, 0.24), 0.05, part=(0.30, 0.05), cast=cast(SLAB, 11.9, joints=0)),
+    "asphalt": surf(0.90, 12, (0.14, 0.13, 0.12), 0.06, part=(0, 0), cast=loose(0.011, 0.0011, 0.002, 1)),
     # flame trench. The wall sheet of mount.py sets its own tone per vertex: 0.5 is clean plate, 0 is soot
-    "trenchW": surf(0.60, 3, (0.10, 0.11, 0.13), 0.10, streak=0.16, part=(0.9, 0.0)),
+    "trenchW": surf(0.60, part=(0.9, 0.0), cast=plain(0.26, 0.5)),
     "pipeU": surf(0.55, 2, (0.10, 0.11, 0.13), 0.10, streak=0.10, part=(0.12, 0.03)),
     "pipeL": surf(0.70, 2, (0.14, 0.15, 0.16), 0.08, streak=0.10, part=(0.12, 0.04)),
-    "dusty": surf(0.88, 3, (0.12, 0.13, 0.14), 0.05, streak=0.12, part=(0.10, 0.03)),
+    "dusty": surf(0.88, 3, (0.12, 0.13, 0.14), 0.05, streak=0.12, part=(0.10, 0.03), cast=plain(0.14)),
     # ground and water
-    "soil": surf(0.95, 35, (0.28, 0.25, 0.20), 0.03, part=(0, 0)),
-    "sand": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0)),
-    "beach": surf(0.93, 25, (0.10, 0.10, 0.10), 0.05, part=(0, 0)),
+    "soil": surf(0.95, 35, (0.28, 0.25, 0.20), 0.03, part=(0, 0), cast=loose(0.03, 0.003, 0.012)),
+    "sand": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0), cast=loose(0.012, 0.0007, 0.010)),
+    "beach": surf(0.93, 25, (0.10, 0.10, 0.10), 0.05, part=(0, 0), cast=loose(0.012, 0.0006, 0.010)),
     "grass": surf(0.95, 12, (0.30, 0.20, 0.12), 0.03, part=(0, 0)),
     "water": surf(0.10, 20, (0.10, 0.10, 0.10), 0.05, part=(0, 0)),
     "sea": surf(0.25, 150, (0.12, 0.12, 0.10), 0.08, part=(0, 0)),
@@ -108,7 +111,7 @@ SURF = {
     "lagoon": surf(0.24, 60, (0.10, 0.10, 0.10), 0.06, part=(0, 0)),
     "flat": surf(0.90, 45, (0.20, 0.20, 0.20), 0.10, part=(0, 0)),
     "flatWet": surf(0.45, 30, (0.15, 0.15, 0.15), 0.15, part=(0, 0)),
-    "fill": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0)),
+    "fill": surf(0.95, 25, (0.12, 0.12, 0.12), 0.03, part=(0, 0), cast=loose(0.02, 0.0018, 0.008)),
     # planting and paving in front of the Starfactory
     "frAsphalt": surf(0.90, 12, (0.12, 0.12, 0.11), 0.06, part=(0, 0)),
     "frBed": surf(0.95, 2, (0.25, 0.22, 0.18), 0.03, part=(0, 0)),
@@ -208,15 +211,21 @@ def build(name, col):
     pos = geo.outputs["Position"]
     x, y, z = node("SeparateXYZ", pos).node.outputs
     gains = []
+    loose_ground = s["cast"] and s["cast"][0] == LOOSE
+    if not s["cast"] or loose_ground:
+        n = rough_n = noise([s["size"]] * 3, 3.0)
+        colour = node("VectorMath", s["vary"], n, (1, 1, 1), operation="MULTIPLY_ADD")
+        rough = math("MULTIPLY_ADD", n, s["rough_vary"], s["rough"], clamp=True)
     if s["cast"]:
         *rgb, rough_n, height = concrete.nodes(node, math, pos, geo.outputs["Normal"], s["cast"])
-        colour, rough = node("CombineXYZ", *rgb), math("ADD", rough_n, s["rough"], clamp=True)
+        rgb = node("CombineXYZ", *rgb)
+        if loose_ground:
+            gains.append(rgb)
+        else:
+            colour, rough = rgb, math("ADD", rough_n, s["rough"], clamp=True)
         bump = node("Bump", 1.0, 1.0)
         nt.links.new(height, bump.node.inputs["Height"])
         nt.links.new(bump, bsdf.inputs["Normal"])
-    else:
-        n = rough_n = noise([s["size"]] * 3, 3.0)
-        colour = node("VectorMath", s["vary"], n, (1, 1, 1), operation="MULTIPLY_ADD")
     if s["streak"]:
         up = node("SeparateXYZ", geo.outputs["Normal"]).node.outputs["Z"]
         stain = node("MapRange", noise(STREAK, 1.0), 0.15, 0.7, 0.0, 1.0, interpolation_type="SMOOTHSTEP")
@@ -234,7 +243,7 @@ def build(name, col):
         k0, k1 = s["part"]
         gains.append(math("MULTIPLY_ADD", tone, 2 * k0, 1.0 - k0))
         gains.append(node("VectorMath", (k1, 0, -k1), warm, (1, 1, 1), operation="MULTIPLY_ADD"))
-    if not s["cast"]:
+    if s["ring_vary"]:
         rough = math("MULTIPLY_ADD", rough_n, s["rough_vary"], s["rough"], clamp=True)
     for g in [base, *gains]:
         colour = node("VectorMath", colour, g, operation="MULTIPLY")

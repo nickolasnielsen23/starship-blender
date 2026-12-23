@@ -28,7 +28,7 @@ COL.update(
         "clay": (0.70, 0.61, 0.51),  # freshly graded, warmer
         "caliche": (0.74, 0.70, 0.63),  # pale rolled fill
         "gravelB": (0.62, 0.60, 0.58),  # blue-grey gravel
-        "castG": (0.70, 0.69, 0.665),  # fresh grey concrete of the trench
+        "freshC": (0.70, 0.69, 0.665),  # fresh grey concrete of the trench
         "rubble": (0.60, 0.59, 0.575),
         "roofP": (0.80, 0.70, 0.60),
         "damp": (0.52, 0.455, 0.39),  # dark moist earth
@@ -782,7 +782,7 @@ def side_wall(K, u0, u1):
     low = [along(FLOOR, t) for t in v]
     body = [max(z - (0 if t < CAST else 0.9), f - 0.02) for t, z, f in zip(v, top, low)]
     under = [(t, z - 0.1) for t, z in zip(v, low)]
-    K.mat("castG").extr([*zip(v, body)] + under[::-1], u0 + 0.05, u1 - 0.05, "x")
+    K.mat("freshC").extr([*zip(v, body)] + under[::-1], u0 + 0.05, u1 - 0.05, "x")
     K.mat("steelD")
     lower = [(t, max(z - 1, f - 0.05)) for t, z, f in zip(v[2:], top[2:], low[2:])]
     for a, b in ((u0, u0 + 0.1), (u1 - 0.1, u1)):
@@ -795,7 +795,7 @@ def side_wall(K, u0, u1):
         if not RAISED[0] - 0.2 < t < RAISED[1] + 0.2:
             z = wall_top(t)
             K.box((u0 + 0.1, t - 0.08, z - 0.3), (u1 - 0.1, t + 0.08, z - 0.05))
-    K.mat("castG").box((u0 - 0.03, RAISED[0] - 0.03, 0.1), (u1 + 0.03, RAISED[1] + 0.03, TOPS[2][1] + 0.02))
+    K.mat("freshC").box((u0 - 0.03, RAISED[0] - 0.03, 0.1), (u1 + 0.03, RAISED[1] + 0.03, TOPS[2][1] + 0.02))
     K.mat("dark")
     c = (u0 + u1) / 2
     for t in np.arange(4.5, CAST, 2.4):  # bolt holes in the cast part
@@ -805,7 +805,7 @@ def side_wall(K, u0, u1):
 def trench(K):
     K.frame((*TRENCH, 0), YAW)
     outer = WALLS[0][0], WALLS[1][1]
-    K.mat("castG").extr(FLOOR + [(v, DEPTH - 0.8) for v in (LENGTH, 0)], *outer, "x")
+    K.mat("freshC").extr(FLOOR + [(v, DEPTH - 0.8) for v in (LENGTH, 0)], *outer, "x")
     for line, u0, u1 in zip(CHANNELS, (0, outer[1]), (outer[0], WIDTH)):
         K.mat("concD").extr(line + [(v, DEPTH - 0.8) for v in (LENGTH, 0)], u0, u1, "x")
     west, east = WALLS[0][1], WALLS[1][0]
@@ -885,13 +885,13 @@ def frame(K):
     """Steel frame east of the trench that braces its raised wall."""
     K.frame((*TRENCH, 0), YAW)
     foot, *decks = DECKS
-    K.mat("castG").prism(deck(*foot[1:], u0=WIDTH + 0.2), SLAB - 0.5, SLAB)
+    K.mat("freshC").prism(deck(*foot[1:], u0=WIDTH + 0.2), SLAB - 0.5, SLAB)
     for z, outer, half, short in decks:
         plate = deck(outer, half, short)
         K.mat("steelD")
         for a, b in zip(plate, plate[1:] + plate[:1]):
             K.ibeam((*a, z - 0.65), (*b, z - 0.65), 0.35, 0.7)
-        K.mat("castG").prism(plate, z - 0.3, z - 0.07)
+        K.mat("freshC").prism(plate, z - 0.3, z - 0.07)
         q = [(21.8, -short), (outer - 0.1, -short), (outer - 0.1, short), (21.8, short)]
         K.panels([(u, MIDDLE + v, z) for u, v in q], 7, 2, t=0.07, gap=0.05, jit=0, seed=int(z))
         K.mat("steel").rail([(*p, z) for p in plate[:2]], r=0.03, post=2.4)
@@ -1005,7 +1005,7 @@ def panel_wall(K, a, b, high=3.4, base=1.3):
 
 
 def walls(K):
-    K.mat("concL")
+    K.mat("wallP")
     for a, b in PANEL_WALLS:
         panel_wall(K, a, b)
     for a, b in BARRIERS:
@@ -1026,7 +1026,7 @@ def visitor_building(K):
     z, under = height(205.3, 35.3), ROOF_Z - 0.5
     K.mat("roofP").prism(ROOF, ROOF_Z - 0.4, ROOF_Z)
     K.mat("concD").prism(ROOF, under, ROOF_Z - 0.4)
-    K.mat("castG").prism(ROOM, z, under)
+    K.mat("freshC").prism(ROOM, z, under)
     for a, b in PORCH:
         K.beam((*a, (z + under) / 2), (*b, (z + under) / 2), 0.35, under - z)
     K.mat("concD")
@@ -1057,7 +1057,7 @@ def visitor_building(K):
         a, b = V(*a), V(*b)
         d = unit(b - a)
         side = V(-d[1], d[0]) * 0.6
-        K.mat("castG")
+        K.mat("freshC")
         for s in (-1, 1):
             K.beam((*(a + side * s), z + 0.38), (*(b + side * s), z + 0.38), 0.15, 0.76)
         for p in (a, b):
@@ -1088,7 +1088,7 @@ def visitor_building(K):
     K.mat("concL").beam((192.9, 36.6, z + 0.45), (180, 45.5, z + 0.45), 0.3, 0.9)
 
     # yard with two tanks, open towards the building
-    K.mat("castG")
+    K.mat("freshC")
     for a, b in zip(TANK_YARD[1:], TANK_YARD[2:] + TANK_YARD[:1]):
         K.beam((*a, z + 1.5), (*b, z + 1.5), 0.3, 3.0)
     K.mat("steelD")
@@ -1106,7 +1106,7 @@ def visitor_building(K):
         for s in (-1, 1):
             K.box((0.7, s * 0.69 - 0.01, h), (1.8, s * 0.69 + 0.01, h + 0.08))
     K.tube((-1.2, 0, 2.1), (-1.2, 0, 2.6), 0.08, 8)
-    K.mat("castG").beam((-0.2, -1.9, 1.35), (3.4, -1.9, 1.35), 0.2, 2.9, V(0, 0.42, 0.9))
+    K.mat("freshC").beam((-0.2, -1.9, 1.35), (3.4, -1.9, 1.35), 0.2, 2.9, V(0, 0.42, 0.9))
     K.frame()
     # drain across the paving
     K.mat("dark")

@@ -42,11 +42,11 @@ def along(line, s, off=0.0, z=0.0):
     return a + d * s + side * (off if side[1] < 0 else -off) + UP * z
 
 
-def joint(K, pts, w=0.07):
+def joint(K, pts, w=0.035):
     """Joint in the slab: a dark line just above the surface."""
     K.mat("concD")
     for a, b in zip(pts, pts[1:]):
-        K.beam((*a, 0), (*b, 0), w, 0.02)
+        K.beam((*a, -0.02), (*b, -0.02), w, 0.02)
 
 
 def basin(K):

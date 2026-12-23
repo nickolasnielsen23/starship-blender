@@ -1971,8 +1971,8 @@ def road_wall(K):
         d = unit(b - a)
         out = V(-d[1], d[0], 0)  # towards the road
         up = V(0, 0, 1)
-        K.mat("concL").beam(a + up * (h / 2 - 0.15), b + up * (h / 2 - 0.15), 0.4, h + 0.3)
-        K.mat("dark").beam(a + out * 0.22 + up * h / 2, b + out * 0.22 + up * h / 2, 0.04, h - 0.07)
+        K.mat("wallP").beam(a + up * (h / 2 - 0.15), b + up * (h / 2 - 0.15), 0.4, h + 0.3)
+        K.mat("wallK").beam(a + out * 0.22 + up * h / 2, b + out * 0.22 + up * h / 2, 0.04, h - 0.07)
         for i in range(1, n + 1):
             c = a + (b - a) * i / n
             K.mat("black").beam(
@@ -2625,7 +2625,7 @@ def precast_wall(K, p, q, h):
     for i in range(n):
         a, b = p + (q - p) * i / n + d * 0.02, p + (q - p) * (i + 1) / n - d * 0.02
         ends = [[c - s * 0.45, c + s * 0.45, c + s * 0.15 + up * h, c - s * 0.15 + up * h] for c in (a, b)]
-        K.mat("concL").add(
+        K.mat("wallP").add(
             ends[0] + ends[1],
             [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)],
         )
@@ -2772,7 +2772,8 @@ def build():
     K.box((98.8, 45, -1.5), (112, 46.2, FLOOR - 0.005))
     K.box((10.7, 45, -1.5), (98.9, 61.8, FLOOR - 0.005))
     K.prism([(4.7, 45), (10.7, 45), (10.7, 61.8), (4.7, 61.8)], -1.5, [-0.03, 1.29, 1.29, -0.03])
-    K.box((3, -24.6, 0), (62, -9, PAD - 0.01))  # the pad runs on flat to the blast wall (1230 s still)
+    # the pad runs on flat to the blast wall and ends inside it (1230 s still)
+    K.prism([(3, -23.95), (20, -24.6), (62, -24.6), (62, -9), (3, -9)], 0, PAD - 0.01)
     K.frame(*PLAN)
     # blast wall, west return leg
     # straight on along the storage tanks: NOAA aerial and the 907 s overview
