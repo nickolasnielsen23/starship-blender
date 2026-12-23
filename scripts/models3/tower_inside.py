@@ -168,10 +168,13 @@ def stair_guard(K, z):
         pipe_rail(K, [(x, SY0, z), (x, SY1, z)])
 
 
-def lamps(K, z):
-    """Two strip lamps under a ceiling at height z"""
+def lamps(K, z, drop):
+    """Two strip lamps with their tops at height z, on rods from the floor plate that is `drop` above them"""
     for x, y in ((-3.2, 4.0), (0.4, 9.6)):
         K.mat("steelD").box((x - 0.65, y - 0.09, z - 0.08), (x + 0.65, y + 0.09, z))
+        for s in (-0.5, 0.5):
+            K.tube((x + s, y, z - 0.01), (x + s, y, z + drop), 0.008, 6)
+            K.box((x + s - 0.05, y - 0.03, z + drop - 0.008), (x + s + 0.05, y + 0.03, z + drop))
         K.mat("white").box((x - 0.6, y - 0.05, z - 0.11), (x + 0.6, y + 0.05, z - 0.08))
 
 
@@ -194,7 +197,7 @@ def tower_floor(K, z, shaft=True, stairs=True):
     if shaft:
         lift_guard(K, z)
     stair_guard(K, z)
-    lamps(K, z - 0.5)
+    lamps(K, z - 0.5, 0.42)
 
 
 def cab(K):
@@ -299,8 +302,8 @@ def base_inside(K, top, first_tower_floor):
     lift_guard(K, FIRST)
     lift_guard(K, 0, 2.6, gate=False)
     cab(K)
-    lamps(K, FIRST - 0.25)
-    lamps(K, top - 0.25)
+    lamps(K, FIRST - 0.25, 0.17)
+    lamps(K, top - 0.25, 0.17)
     # ground to first floor, then three flights of the same rise with a landing after each
     storey(K, 0, FIRST)
     rise, x = (first_tower_floor - FIRST) / 3, (SX0 + SX1) / 2
